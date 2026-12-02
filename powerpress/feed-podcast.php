@@ -117,10 +117,13 @@ echo '<?xml version="1.0" encoding="'.get_option('blog_charset').'"?'.'>'."\n"; 
 
     $ItemCount = 0;
     $trailerCount = 0;
+    $preloadedEpisodeData = [];
 
     while( have_posts()) :
         the_post();
-        $EpisodeData = powerpress_get_enclosure_data(get_the_ID());
+        // EPISODE DATA PRELOAD FOR ITEM LOOP
+        $EpisodeData = powerpress_get_feed_episode_data(get_the_ID(), powerpress_get_enclosure_data(get_the_ID()));
+        $preloadedEpisodeData[get_the_ID()] = $EpisodeData;
 
         $trailerAttrs = false;
         if( !empty($EpisodeData['episode_type']) && $EpisodeData['episode_type']=='trailer') {
@@ -157,7 +160,8 @@ echo '<?xml version="1.0" encoding="'.get_option('blog_charset').'"?'.'>'."\n"; 
 		//else
 		//	$GLOBALS['post'] = $GLOBALS['wp_query']->next_post(); // Use this rather than the_post() that way we do not add additional queries to the database
 
-		$EpisodeData = powerpress_get_enclosure_data(get_the_ID());
+		$EpisodeData = $preloadedEpisodeData[get_the_ID()]
+			?? powerpress_get_feed_episode_data(get_the_ID(), powerpress_get_enclosure_data(get_the_ID()));
 ?>
 	<item>
 		<title><?php the_title_rss(); ?></title>

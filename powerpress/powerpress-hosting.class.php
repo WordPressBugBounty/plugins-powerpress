@@ -71,6 +71,9 @@ class PowerPress_Hosting
 	private $auth;
 	private $api_urls;
 
+	/** media lists by program keyword, one fetch each per client, process() clears them per feed */
+	private $media_lists = [];
+
 	public function __construct($settings = null, $creds = null, $auth = null, $api_urls = null)
 	{
 		$this->settings = ($settings === null ? get_option('powerpress_general') : $settings);
@@ -172,6 +175,8 @@ class PowerPress_Hosting
 			}
 
 			$error = false;
+			$skip_publish = false;
+			$this->media_lists = [];
 
 			// =======================
 			// PROCESS MAIN MEDIA FILE
@@ -179,7 +184,6 @@ class PowerPress_Hosting
 
 			if ($publish_media) {
 				$is_mp3 = ($enclosure_type == 'audio/mpg' || $enclosure_type == 'audio/mpeg');
-				$skip_publish = false;
 				$enclosure_url = powerpress_extract_filename($enclosure_url);
 
 				// check if file was already published (user set online manually via publisher)
@@ -246,6 +250,7 @@ class PowerPress_Hosting
 
 					// process alternate enclosures
 					if (!empty($episode_data['alternate_enclosure'])) {
+						$this->takePublishedAlternates($episode_data, $program_keyword);
 						$post_vars['alternate_enclosures'] = $this->buildAltEnclosurePostVars(
 							$episode_data['alternate_enclosure'],
 							$post_title,
@@ -337,11 +342,19 @@ class PowerPress_Hosting
 					}
 				}
 
-			} else if (isset($episode_data['alternate_enclosure']) && !empty($episode_data['alternate_enclosure'])) {
+			}
+
+			if ((!$publish_media || $skip_publish) && !empty($episode_data['alternate_enclosure'])) {
 
 				// =================================
 				// PUBLISH ALTERNATE ENCLOSURES ONLY
 				// =================================
+
+				// ALTERNATES ALREADY ONLINE: THEIR PUBLISHED RECORD, SAVED
+				if ($this->takePublishedAlternates($episode_data, $program_keyword)) {
+					$serialized_data = serialize($episode_data);
+					update_post_meta($post_id, $field, "{$enclosure_url}\n{$enclosure_size}\n{$enclosure_type}\n{$serialized_data}");
+				}
 
 				$post_vars = []; // init before use
 				$post_vars['publish_alt_enclosures'] = 1;
@@ -855,31 +868,20 @@ class PowerPress_Hosting
 	public function checkMediaPublished(string $filename, string $program_keyword)
 	{
 
-		// 1) BUILD API REQUEST URL
-		$req_url = sprintf('/2/media/%s/index.json?published=true&cache=%s',
-			urlencode($program_keyword),
-			md5(rand(0, 999) . time())
-		);
-		$req_url .= (defined('POWERPRESS_BLUBRRY_API_QSA') ? '&' . POWERPRESS_BLUBRRY_API_QSA : '');
-
-		// 2) FETCH PUBLISHED MEDIA LIST
-		if ($this->creds) {
-			$access_token = powerpress_getAccessToken();
-			$results = $this->auth->api($access_token, $req_url);
-		} else {
-			$results = false;
-			foreach (powerpress_get_api_array() as $api_url) {
-				$full_url = rtrim($api_url, '/') . $req_url;
-				$json_data = powerpress_fetch_with_retry($full_url, $this->settings['blubrry_auth'] ?? null);
-				if ($json_data) {
-					$results = powerpress_json_decode($json_data);
-					break;
-				}
-			}
+		// 1) MEDIA LIST, ONE FETCH PER FEED
+		if (!array_key_exists($program_keyword, $this->media_lists)) {
+			$this->media_lists[$program_keyword] = $this->fetchMediaList($program_keyword);
 		}
+		$results = $this->media_lists[$program_keyword];
 
 		if (!is_array($results)) return false;
 
+		// 2) SAME NAME STILL PENDING: A REPLACEMENT UPLOAD, NOT ONLINE YET
+		foreach ($results as $media_item) {
+			if (is_array($media_item) && empty($media_item['published']) && ($media_item['name'] ?? '') === $filename) {
+				return false;
+			}
+		}
 
 		// 3) FIND MATCHING FILENAME IN RESULTS
 		foreach ($results as $media_item) {
@@ -905,6 +907,109 @@ class PowerPress_Hosting
 		}
 
 		return false;
+	}
+
+	/** program media list, pending uploads then published files, false when no api answers */
+	private function fetchMediaList(string $program_keyword) {
+		// 1) BUILD API REQUEST URL
+		$req_url = sprintf('/2/media/%s/index.json?published=true&cache=%s',
+			urlencode($program_keyword),
+			md5(rand(0, 999) . time())
+		);
+		$req_url .= (defined('POWERPRESS_BLUBRRY_API_QSA') ? '&' . POWERPRESS_BLUBRRY_API_QSA : '');
+
+		// 2) FETCH MEDIA LIST
+		if ($this->creds) {
+			$access_token = powerpress_getAccessToken();
+
+			return $this->auth->api($access_token, $req_url);
+		}
+
+		$basic_req_url = substr($req_url, 2);
+		foreach (powerpress_get_api_array() as $api_url) {
+			$base_url = rtrim($api_url, '/');
+			$full_url = "{$base_url}{$basic_req_url}";
+			$json_data = powerpress_fetch_with_retry($full_url, $this->settings['blubrry_auth'] ?? null);
+			if ($json_data) {
+				return powerpress_json_decode($json_data);
+			}
+		}
+
+		return false;
+	}
+
+	/** published record (url, length, podcast_id) for a hosted file, empty while it is unpublished */
+	public function publishedRecord(string $file, string $program_keyword = ''): array {
+		// KEYWORD, THE SITE'S WHEN NONE IS POSTED
+		if ($program_keyword === '') {
+			$program_keyword = (string) ($this->settings['blubrry_program_keyword'] ?? '');
+		}
+
+		// NO PROGRAM TO ASK ABOUT
+		if ($program_keyword === '' || $program_keyword === 'no_default') {
+			return [];
+		}
+
+		// INFO CALL'S REMOTE ERROR, KEPT FOR ITS NOTICE
+		$remote_error = $GLOBALS['g_powerpress_remote_error'] ?? null;
+		$remote_errorno = $GLOBALS['g_powerpress_remote_errorno'] ?? null;
+
+		// PUBLISHED LIST LOOKUP BY FILENAME
+		$published = $this->checkMediaPublished(powerpress_extract_filename($file), $program_keyword);
+		if (is_array($published) && !empty($published['url'])) {
+			return $published;
+		}
+
+		// NO RECORD, THE INFO CALL'S REMOTE ERROR BACK
+		$GLOBALS['g_powerpress_remote_error'] = $remote_error;
+		$GLOBALS['g_powerpress_remote_errorno'] = $remote_errorno;
+
+		return [];
+	}
+
+	/** flagged alternates and uris already online take their published record, true when any did */
+	private function takePublishedAlternates(array &$episode_data, string $program_keyword): bool {
+		if (!is_array($episode_data['alternate_enclosure'] ?? null)) {
+			return false;
+		}
+
+		$changed = false;
+
+		foreach ($episode_data['alternate_enclosure'] as $alt_idx => $alternate_enclosure) {
+			// FLAGGED ALTERNATE ONLINE: ITS PUBLISHED URL AND SIZE, NO FLAG
+			if (($alternate_enclosure['hosting'] ?? '') == '1' && !empty($alternate_enclosure['url'])) {
+				$published = $this->checkMediaPublished(powerpress_extract_filename($alternate_enclosure['url']), $program_keyword);
+				if (!empty($published['url'])) {
+					$episode_data['alternate_enclosure'][$alt_idx]['url'] = $published['url'];
+					if (!empty($published['length'])) {
+						$episode_data['alternate_enclosure'][$alt_idx]['length'] = $published['length'];
+					}
+					unset($episode_data['alternate_enclosure'][$alt_idx]['hosting']);
+					$changed = true;
+				}
+			}
+
+			// FLAGGED URIS ONLINE: THEIR PUBLISHED URL, EMPTY FLAG
+			$uris = $alternate_enclosure['uris'] ?? [];
+			if (!is_array($uris)) {
+				continue;
+			}
+
+			foreach ($uris as $uri_idx => $uri_data) {
+				if (!is_array($uri_data) || ($uri_data['hosting'] ?? '') != '1' || empty($uri_data['uri'])) {
+					continue;
+				}
+
+				$published = $this->checkMediaPublished(powerpress_extract_filename($uri_data['uri']), $program_keyword);
+				if (!empty($published['url'])) {
+					$episode_data['alternate_enclosure'][$alt_idx]['uris'][$uri_idx]['uri'] = $published['url'];
+					$episode_data['alternate_enclosure'][$alt_idx]['uris'][$uri_idx]['hosting'] = '';
+					$changed = true;
+				}
+			}
+		}
+
+		return $changed;
 	}
 
 	private function buildAltEnclosurePostVars($alternate_enclosures, $post_title, $program_keyword, $feed_slug)

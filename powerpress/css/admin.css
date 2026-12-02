@@ -684,7 +684,7 @@ a.hosting-marketing-text {
 	display: none;
 	border-top: none;
 	padding: 0 40px 0 0;
-	height: 100%;
+	height: auto;
 }
 .pp-tabcontent.active {
 	display: block;

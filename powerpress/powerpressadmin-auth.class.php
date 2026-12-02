@@ -25,9 +25,7 @@ class PowerPressAuth {
             }
             else
             {
-                $this->apiUrl[] = 'https://api.blubrry.com/'; // Use secure URL first when possible
-                $this->apiUrl[] = 'http://api.blubrry.net/';
-                $this->apiUrl[] = 'http://api.blubrry.com/';
+                $this->apiUrl = ['https://api.blubrry.com/', 'https://api.blubrry.net/'];
             }
         }
     }

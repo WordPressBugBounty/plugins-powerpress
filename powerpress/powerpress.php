@@ -3,7 +3,7 @@
 Plugin Name: Blubrry PowerPress
 Plugin URI: https://blubrry.com/services/powerpress-plugin/
 Description: <a href="https://blubrry.com/services/powerpress-plugin/" target="_blank">Blubrry PowerPress</a> is the No. 1 Podcasting plugin for WordPress. Developed by podcasters for podcasters; features include Simple and Advanced modes, multiple audio/video player options, subscribe to podcast tools, podcast SEO features, and more! Fully supports Apple Podcasts (previously iTunes), Google Podcasts, Spotify, and Blubrry Podcasting directories, as well as all podcast applications and clients.
-Version: 11.18.5
+Version: 11.18.6
 Author: Blubrry
 Author URI: https://blubrry.com/
 Requires at least: 3.6
@@ -134,7 +134,7 @@ function PowerPress_PRT_incidence_response() {
 add_action('init', 'PowerPress_PRT_incidence_response');
 
 // WP_PLUGIN_DIR (REMEMBER TO USE THIS DEFINE IF NEEDED)
-define('POWERPRESS_VERSION', '11.18.5' );
+define('POWERPRESS_VERSION', '11.18.6' );
 
 // Translation support:
 if ( !defined('POWERPRESS_ABSPATH') )
@@ -818,6 +818,24 @@ function IPAddressIsPublic($ip) {
     return true;
 }
 
+/** true when self-hosted opt-out is on and host is this site's own host */
+function powerpress_self_hosted_host_allowed($host): bool {
+    if (!is_string($host) || $host === '') {
+        return false;
+    }
+
+    // OPT-OUT OFF
+    $GeneralSettings = get_option('powerpress_general', []);
+    if (empty($GeneralSettings['powerpress_self_hosted_media'])) {
+        return false;
+    }
+
+    // SAME HOST AS SITE
+    $site_host = wp_parse_url(home_url(), PHP_URL_HOST);
+
+    return is_string($site_host) && $site_host !== '' && strcasecmp($site_host, $host) === 0;
+}
+
 function SSRFCheck($url, $feed_slug, $echo_error = false, $media_label = "media url") {
     // validate url parameter
     if (!is_string($url) || empty($url)) return false;
@@ -859,7 +877,12 @@ function SSRFCheck($url, $feed_slug, $echo_error = false, $media_label = "media 
                 $ssrf_valid = false;
             }
             // check IP for hostname is not in LAN
-            if ($ssrf_valid && empty($GeneralSettings['powerpress_self_hosted_media']) && !IPAddressIsPublic($ip)) {
+            if ($ssrf_valid && !powerpress_self_hosted_host_allowed($media_hostname) && !IPAddressIsPublic($ip)) {
+                $ssrf_valid = false;
+            }
+
+            // WP CORE URL RULES + PORT ALLOWLIST
+            if ($ssrf_valid && !wp_http_validate_url($url)) {
                 $ssrf_valid = false;
             }
         }
@@ -896,7 +919,7 @@ function SSRFCheck($url, $feed_slug, $echo_error = false, $media_label = "media 
     if (!$ssrf_valid) {
         $error = __("Invalid {$media_label}. Please ensure that your url is formatted correctly, e.g https://example.com/filename.mp3.", "powerpress");
         if ($media_label == "media url") {
-            $error .= " " . __("You can still publish this episode, but will need to enter filesize and duration manually.", 'powerpress');
+            $error = __("Invalid media url. This address could not be verified. Use a public http or https address, e.g https://example.com/filename.mp3.", 'powerpress');
         }
         if ($echo_error) {
             echo "$feed_slug\n";
@@ -911,31 +934,49 @@ function SSRFCheck($url, $feed_slug, $echo_error = false, $media_label = "media 
 }
 
 function powerpress_safe_remote($url, $args = [], $method = 'GET') {
-    // fetch a user-supplied url, validating every redirect hop unless self-hosted media opts out
-    $GeneralSettings = get_option('powerpress_general', []);
-    $opted_out = !empty($GeneralSettings['powerpress_self_hosted_media']);
-
-    // head requests default to no redirect following, so set a limit to follow + validate each hop
+    // REDIRECT BUDGET + PER-HOP CHECK UNLESS SITE HOST W/ OPT-OUT
     if (!isset($args['redirection'])) {
         $args['redirection'] = 5;
     }
 
     if (strtoupper($method) === 'HEAD') {
-        return powerpress_safe_remote_head($url, $args, $opted_out);
+        return powerpress_safe_remote_hops($url, $args, 'HEAD');
     }
 
-    return $opted_out ? wp_remote_get($url, $args) : wp_safe_remote_get($url, $args);
+    // SITE HOST W/O CORE GUARD + NO REDIRECTS
+    if (powerpress_self_hosted_host_allowed(wp_parse_url($url, PHP_URL_HOST))) {
+        $args['redirection'] = 0;
+        return wp_remote_get($url, $args);
+    }
+
+    // EACH HOP FOLLOWED + CHECKED BY CURRENT CORE
+    if (version_compare($GLOBALS['wp_version'], POWERPRESS_CORE_URL_BACKPORT_VERSION, '>=')) {
+        return wp_safe_remote_get($url, $args);
+    }
+
+    // OLDER CORE HOP WALK + BACKPORTED RANGES PER HOP
+    return powerpress_safe_remote_hops($url, $args, 'GET');
 }
 
-/** head that sends every redirect hop as its own head, core turns a followed 302 into a get */
-function powerpress_safe_remote_head(string $url, array $args, bool $opted_out) {
+/** one request per redirect hop, head always, get on cores older than the backport version */
+function powerpress_safe_remote_hops(string $url, array $args, string $method) {
     // HOP BUDGET, CORE FOLLOWING OFF
     $max_hops = (int)$args['redirection'];
     $args['redirection'] = 0;
+    $args['method'] = $method;
 
     for ($hop = 0; $hop <= $max_hops; $hop++) {
-        // ONE HEAD, DONE UNLESS IT REDIRECTS
-        $response = $opted_out ? wp_remote_head($url, $args) : wp_safe_remote_head($url, $args);
+        // SITE HOST UNGUARDED + OTHERS VIA CORE BACKPORT + CORE GUARD
+        $own_host = powerpress_self_hosted_host_allowed(wp_parse_url($url, PHP_URL_HOST));
+        if (!$own_host && !powerpress_core_backport_allows($url)) {
+            return new WP_Error('http_request_failed', __('A valid URL was not provided.', 'powerpress'));
+        }
+
+        $response = $own_host
+            ? wp_remote_request($url, $args)
+            : wp_safe_remote_request($url, $args);
+
+        // DONE UNLESS REDIRECT
         $code = (int)wp_remote_retrieve_response_code($response);
         $location = wp_remote_retrieve_header($response, 'location');
         $is_redirect = $code >= 300 && $code < 400 && is_string($location) && $location !== '';
@@ -948,6 +989,70 @@ function powerpress_safe_remote_head(string $url, array $args, bool $opted_out) 
     }
 
     return new WP_Error('http_request_failed', __('Too many redirects.', 'powerpress'));
+}
+
+// =================================================================================
+// CORE URL RULE BACKPORT
+// - older cores checked against core url rules as of the version below
+// - new core ranges: add to powerpress_core_backport_blocks_ip(), raise the version
+// =================================================================================
+
+define('POWERPRESS_CORE_URL_BACKPORT_VERSION', '7.1');
+
+/** ip in a range newer cores block and older ones let through */
+function powerpress_core_backport_blocks_ip(string $ip): bool {
+    // IPV4 ONLY + OTHERS UNFLAGGED
+    if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+        return false;
+    }
+
+    // BACKPORTED RANGES + CORE ORDER
+    $parts = array_map('intval', explode('.', $ip));
+
+    return (192 === $parts[0] && 0 === $parts[1] && 0 === $parts[2])      // 192.0.0.0/24 ietf
+        || (192 === $parts[0] && 0 === $parts[1] && 2 === $parts[2])      // 192.0.2.0/24 test-net-1
+        || (192 === $parts[0] && 88 === $parts[1] && 99 === $parts[2])    // 192.88.99.0/24 6to4 relay
+        || (198 === $parts[0] && 51 === $parts[1] && 100 === $parts[2])   // 198.51.100.0/24 test-net-2
+        || (203 === $parts[0] && 0 === $parts[1] && 113 === $parts[2])    // 203.0.113.0/24 test-net-3
+        || (169 === $parts[0] && 254 === $parts[1])                       // 169.254.0.0/16 link-local, cloud metadata
+        || (100 === $parts[0] && 64 <= $parts[1] && 127 >= $parts[1])     // 100.64.0.0/10 cgnat
+        || (198 === $parts[0] && 18 <= $parts[1] && 19 >= $parts[1])      // 198.18.0.0/15 benchmarking
+        || (224 <= $parts[0] && 239 >= $parts[0])                         // 224.0.0.0/4 multicast
+        || 240 <= $parts[0];                                              // 240.0.0.0/4 reserved, broadcast
+}
+
+/** backported core url rules for older cores */
+function powerpress_core_backport_allows(string $url): bool {
+    // SKIPPED ON CURRENT CORE
+    if (version_compare($GLOBALS['wp_version'], POWERPRESS_CORE_URL_BACKPORT_VERSION, '>=')) {
+        return true;
+    }
+
+    // NO HOST + CORE REFUSAL
+    $host = wp_parse_url($url, PHP_URL_HOST);
+    if (!is_string($host) || $host === '') {
+        return true;
+    }
+
+    // WP CORE SAME-HOST EXEMPTION
+    $home = wp_parse_url(get_option('home'), PHP_URL_HOST);
+    if (is_string($home) && strtolower($home) === strtolower($host)) {
+        return true;
+    }
+
+    // FIRST IPV4 + UNRESOLVED HOST TO CORE
+    $host = trim($host, '.');
+    $ip = gethostbyname($host);
+    if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+        return true;
+    }
+
+    // BACKPORTED RANGES + SITE OVERRIDE FILTER
+    if (!powerpress_core_backport_blocks_ip($ip)) {
+        return true;
+    }
+
+    return (bool)apply_filters('http_request_host_is_external', false, $host, $url);
 }
 
 function powerpress_safe_media_ip($host) {
@@ -966,9 +1071,8 @@ function powerpress_safe_media_ip($host) {
         }
     }
 
-    // self-hosted media opts out of the public-address requirement
-    $GeneralSettings = get_option('powerpress_general', []);
-    if (!empty($GeneralSettings['powerpress_self_hosted_media'])) {
+    // SITE HOST W/ OPT-OUT SKIPS PUBLIC IP CHECK
+    if (powerpress_self_hosted_host_allowed($host)) {
         return $ips[0];
     }
 
@@ -1665,10 +1769,12 @@ function powerpress_rss2_head()
         echo "\t<atom:link rel=\"hub\" href=\"https://pubsubhubbub.appspot.com/\" />" . PHP_EOL;
     }
 
+    $emailInFeed = !empty($Feed['email']) && (!isset($Feed['pp_enable_email']) || $Feed['pp_enable_email'] == 1);
+
     // Podcast Index Locked Tag
     if (!empty($Feed['pp_enable_feed_lock'])) {
         $lockOwner = '';
-        if (!empty($Feed['email']) && is_email($Feed['email'])) {
+        if ($emailInFeed && is_email($Feed['email'])) {
             $lockOwner = ' owner="' . esc_attr($Feed['email']) . '"';
         }
         echo "\t<podcast:locked{$lockOwner}>";
@@ -1721,7 +1827,7 @@ function powerpress_rss2_head()
         echo "\t".'<itunes:type>'. esc_html($Feed['itunes_type']) .'</itunes:type>'.PHP_EOL;
     }
 
-    if( !empty($Feed['email']) && (!isset($Feed['pp_enable_email']) || $Feed['pp_enable_email'] == 1) && !empty($powerpress_feed['itunes_talent_name']) )
+    if( $emailInFeed && !empty($powerpress_feed['itunes_talent_name']) )
     {
         echo "\t".'<itunes:owner>'.PHP_EOL;
         echo "\t\t".'<itunes:name>' . esc_html($powerpress_feed['itunes_talent_name']) . '</itunes:name>'.PHP_EOL;
@@ -2283,7 +2389,7 @@ function powerpress_rss2_head()
                 if (!empty($liveItem['description']))
                     echo "\t\t<description>".esc_html($liveItem['description'])."</description>" . PHP_EOL;
 
-                if (!empty($liveItem['coverart_link']))
+                if (!empty($liveItem['cover_art']))
                     echo "\t\t<podcast:images srcset=\"".esc_url($liveItem['cover_art'] ?? '')." 1400w\" />" . PHP_EOL;
 
                 // 4) STREAM + LINKS
@@ -2524,11 +2630,12 @@ function powerpress_rss2_item()
     $explicit = $powerpress_feed['explicit'];
     $block = false;
 
-    if( isset( $EpisodeData['explicit'] ) && is_numeric($EpisodeData['explicit']) )
+    $explicit_code = powerpress_valid_explicit($EpisodeData['explicit'] ?? null);
+    if ($explicit_code !== null)
     {
         // switching from 'not set' 'yes' 'clean' to 'true' 'false'--for backwards compatibility, 'not set' will now be 'false'
         $explicit_array = array("false", "true", "false");
-        $explicit = $explicit_array[$EpisodeData['explicit']];
+        $explicit = $explicit_array[$explicit_code];
     }
 
     if( !empty( $EpisodeData['block'] ) )
@@ -2685,7 +2792,7 @@ function powerpress_rss2_item()
     // inheritence check
     $credits = [];
     if (!empty($EpisodeData['inherit_channel_credits'])) {
-        $Feed = get_option('powerpress_feed', array());
+        $Feed = get_option(powerpress_channel_option_name(powerpress_current_feed_slug()), []);
         
         if (!empty($Feed['credits'])) {
             $credits = $Feed['credits'];
@@ -2850,8 +2957,11 @@ function powerpress_rss2_item()
 
     $recipients = [];
     // v4v channel level inheritence
-    if (isset($EpisodeData['channel_level_recipients'])) {
-        $Feed = get_option('powerpress_feed', array());
+    if (
+        !empty($EpisodeData['inherit_channel_recipients'])
+        || !empty($EpisodeData['inherit_channel_recipient'])
+    ) {
+        $Feed = get_option(powerpress_channel_option_name(powerpress_current_feed_slug()), []);
         // nested format
         if (!empty($Feed['value_recipients'])) {
             foreach ($Feed['value_recipients'] as $recipient) {
@@ -5762,6 +5872,117 @@ function powerpress_get_enclosure_data($post_id, $feed_slug = 'podcast', $raw_da
     return apply_filters('powerpress_get_enclosure_data', $Data);
 }
 
+/** user-entered url as an http(s) link, empty string when unusable, $reason gets the failure code */
+function powerpress_normalize_url($url, &$reason = null): string {
+    // TRIM + EMPTY CHECK
+    $url = trim((string) $url);
+    $reason = '';
+    if ($url === '') {
+        $reason = 'empty';
+        return '';
+    }
+
+    // LENGTH CHECK BEFORE PARSE
+    if (strlen($url) > 2048) {
+        $reason = 'length';
+        return '';
+    }
+
+    // WHITESPACE + ANGLE BRACKETS + QUOTES
+    if (strpbrk($url, " \t\n\r\v\f<>\"'") !== false) {
+        $reason = 'chars';
+        return '';
+    }
+
+    // PARSE SCHEME
+    $parts = wp_parse_url($url);
+    if (!is_array($parts)) {
+        $reason = 'host';
+        return '';
+    }
+    $scheme = strtolower($parts['scheme'] ?? '');
+
+    // OTHER SCHEME + HOST:PORT EXCEPTION
+    if ($scheme !== '' && !in_array($scheme, ['http', 'https'], true)) {
+        $reason = 'scheme';
+        return '';
+    }
+
+    // PATH W/O HOST
+    if ($scheme === '' && empty($parts['host']) && substr($url, 0, 1) === '/' && substr($url, 1, 1) !== '/') {
+        $reason = 'slash';
+        return '';
+    }
+
+    // NO SCHEME + HTTPS PREFIX
+    if ($scheme === '') {
+        // BARE HOST W/O PATH REJECTED
+        if (strpos(ltrim($url, '/'), '/') === false) {
+            $reason = 'host';
+            return '';
+        }
+
+        $trimmed = ltrim($url, '/');
+        $url = "https://{$trimmed}";
+    }
+
+    // LENGTH CHECK AFTER PREFIX
+    if (strlen($url) > 2048) {
+        $reason = 'length';
+        return '';
+    }
+
+    // REQUIRED HOST + HOSTNAME OR IP LITERAL
+    $host = trim((string) wp_parse_url($url, PHP_URL_HOST), '[]');
+    if (
+        $host === ''
+        || (
+            filter_var($host, FILTER_VALIDATE_IP) === false
+            && filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME) === false
+        )
+    ) {
+        $reason = 'host';
+        return '';
+    }
+
+    // PERCENT-ENCODED NON-ASCII PATH + QUERY
+    $encoded = '';
+    foreach (str_split($url) as $char) {
+        $encoded .= (ord($char) > 127) ? rawurlencode($char) : $char;
+    }
+
+    return esc_url_raw($encoded);
+}
+
+/** feed slug of the feed being rendered, podcast unless a custom feed */
+function powerpress_current_feed_slug(): string {
+    if (powerpress_is_custom_podcast_feed() && get_query_var('feed') !== 'podcast') {
+        return (string) get_query_var('feed');
+    }
+    return 'podcast';
+}
+
+/** channel option name for a feed slug */
+function powerpress_channel_option_name($feed_slug): string {
+    return $feed_slug === 'podcast' ? 'powerpress_feed' : "powerpress_feed_{$feed_slug}";
+}
+
+/** description and trailer data, the feed's own record on custom feeds, no podcast fallback */
+function powerpress_get_feed_episode_data($post_id, $EpisodeData = null) {
+    // PODCAST FEED OR ARCHIVE
+    if (
+        !powerpress_is_custom_podcast_feed()
+        || get_query_var('feed') === 'podcast'
+        || is_tag()
+        || is_tax()
+    ) {
+        return $EpisodeData;
+    }
+
+    // CUSTOM RECORD ONLY + NO DATA IF MISSING
+    return powerpress_get_enclosure_data($post_id, get_query_var('feed'));
+}
+
 function powerpress_get_enclosure_data_podpress($post_id, $mediaNum = 0, $include_premium = false)
 {
     $podPressMedia = powerpress_get_post_meta($post_id, 'podPressMedia');
@@ -6361,6 +6582,18 @@ function powerpress_valid_language($language)
     }
 
     return '';
+}
+
+function powerpress_valid_explicit($value): ?int {
+    if (is_int($value) && in_array($value, [0, 1, 2], true)) {
+        return $value;
+    }
+
+    if (is_string($value) && in_array($value, ['0', '1', '2'], true)) {
+        return (int)$value;
+    }
+
+    return null;
 }
 
 /**

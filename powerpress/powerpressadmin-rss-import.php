@@ -555,11 +555,15 @@ jQuery(document).ready( function() {
 					$options['timeout'] = 10;
 					
 					$image_data = '';
-					$response = wp_safe_remote_get($itunes_image, $options);
-					if ( !is_wp_error( $response ) ) {
-						$image_data = wp_remote_retrieve_body( $response );
-					} else {
-						$this->addError( __('Error downloading program image.', 'powerpress') );
+
+					// DOWNLOAD AFTER SSRF CHECK
+					if (SSRFCheck($itunes_image, 'podcast', false, 'program image url')) {
+						$response = wp_safe_remote_get($itunes_image, $options);
+						if (!is_wp_error($response)) {
+							$image_data = wp_remote_retrieve_body($response);
+						} else {
+							$this->addError(__('Error downloading program image.', 'powerpress'));
+						}
 					}
 		
 					// DETECTED IMAGE TYPE, JPEG OR PNG, SETS THE EXTENSION
@@ -1236,6 +1240,7 @@ jQuery(document).ready( function() {
 		
 		if( $result == false ) {
 			$this->addError( __('Error occurred importing podcast.', 'powerpress') );
+			powerpress_page_message_print();
 			return;
         }
 
@@ -1963,6 +1968,10 @@ jQuery(document).ready( function() {
 			$options['user-agent'] = 'iTunes/12.2.2 (Macintosh; OS X 10.10.5) AppleWebKit/600.8.9';  // Common user agent
 		// 'gPodder/3.8.4 (+http://gpodder.org/)';
 		
+		if (!SSRFCheck($_POST['podcast_feed_url'], 'podcast', false, 'feed url')) {
+			return false;
+		}
+
 		$response = wp_safe_remote_get($_POST['podcast_feed_url'], $options);
 		if ( is_wp_error( $response ) ) {
 			echo '<p>'.	htmlspecialchars($response->get_error_message()) .'<p>';

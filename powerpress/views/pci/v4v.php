@@ -332,6 +332,8 @@ label[class*="pp-label"] {
                 $inherit_channel_recipients = 0;
                 if (!empty($DataSource['inherit_channel_recipients'])) {
                     $inherit_channel_recipients = $DataSource['inherit_channel_recipients'];
+                } else if (!empty($DataSource['inherit_channel_recipient'])) { // legacy singular key
+                    $inherit_channel_recipients = $DataSource['inherit_channel_recipient'];
                 }
                 ?>
                 <div>
@@ -360,7 +362,7 @@ label[class*="pp-label"] {
         <?php
         // Get Channel v4v info
         if (!$inherit_visibility) {
-            $FeedSettings = get_option('powerpress_feed');
+            $FeedSettings = get_option(powerpress_channel_option_name($FeedSlug));
             $channel_recipients_data = [];
 
             if (!empty($FeedSettings['value_recipients'])) {

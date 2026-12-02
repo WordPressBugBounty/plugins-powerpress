@@ -229,8 +229,18 @@ function powerpress_admin_init()
                 $UploadArray = wp_upload_dir();
                 $upload_url = $UploadArray['baseurl'];
                 if (empty($name) && !empty($Feed['itunes_image']) && strpos($Feed['itunes_image'], $upload_url) === false) {
-                    // no uploaded file--URL pasted into field
-                    $Feed['itunes_image'] = @media_sideload_image($Feed['itunes_image'], null, null, 'src');
+                    // PASTED URL CHECK BEFORE SERVER FETCH
+                    if (SSRFCheck($Feed['itunes_image'], $FeedSlug, false, 'artwork url')) {
+                        $sideloaded = @media_sideload_image($Feed['itunes_image'], null, null, 'src');
+                        if (is_wp_error($sideloaded)) {
+                            powerpress_page_message_add_error(__('Apple Podcasts Image Error: the image could not be downloaded.', 'powerpress'));
+                            unset($Feed['itunes_image']);
+                        } else {
+                            $Feed['itunes_image'] = $sideloaded;
+                        }
+                    } else {
+                        unset($Feed['itunes_image']);
+                    }
                 }
                 if (!empty($_FILES['itunes_image_file']['tmp_name'])) {
                     if (!in_array(strtolower($ext), $acceptable_extensions)) {
@@ -905,9 +915,7 @@ function powerpress_admin_init()
                                     // because auth key is the same across the whole site and each feed url is being passed, it doesn't matter what program keyword we use to call the api
                                     $Podping->publish($feed_url, $GeneralSettingsTemp['blubrry_program_keyword'], $reason);
                                 } catch (Exception $e) {
-                                    if (defined('WP_DEBUG') && WP_DEBUG) {
-                                        powerpress_page_message_add_error($e->getMessage());
-                                    }
+                                    PowerPressPodping::reportFailure($e);
                                 }
 
                                 if ($reason == 'live')
@@ -2361,9 +2369,42 @@ function network_plugin() {
     }
 }
 
-// Save episode information
+/** media url or uri as stored, scheme-less entries get the default url, hosted filenames stay bare */
+function powerpress_check_media_url($raw, $hosting, $default_url, &$reason = null): array {
+    $reason = '';
+    $input = trim((string) $raw);
+
+    // URL DETECTION BY SCHEME OR HOST
+    $parts = wp_parse_url($input);
+    $is_url = is_array($parts) && (!empty($parts['scheme']) || !empty($parts['host']));
+
+    // DEFAULT URL FOR SCHEME-LESS UNHOSTED ENTRY
+    if (!$is_url && empty($hosting) && $input !== '' && !empty($default_url)) {
+        $base = rtrim($default_url, '/');
+        $tail = ltrim($input, '/');
+        $input = "{$base}/{$tail}";
+    }
+
+    // SHARED URL CHECK + HOSTED FILENAME AS TEXT
+    if ($is_url || empty($hosting)) {
+        $value = powerpress_normalize_url($input, $reason);
+    } else {
+        $value = wp_strip_all_tags($input);
+    }
+
+    return [
+        'value' => $value,
+        'forced' => $is_url,
+        'input' => $input,
+    ];
+}
+
+/** save episode info from the episode box, skips the revision core saves right after the post's own save */
 function powerpress_edit_post($post_ID, $post)
 {
+	if (wp_is_post_revision($post_ID))
+		return $post_ID;
+
 	if ( !current_user_can('edit_post', $post_ID) )
 		return $post_ID;
 		
@@ -2411,6 +2452,17 @@ function powerpress_edit_post($post_ID, $post)
 			{
 				// No URL specified, then it's not really a podcast--display a warning
                 // check some basic episode data and save if it's there
+				// NON-STRING URL REJECTED
+				if (isset($Powerpress['url']) && !is_string($Powerpress['url'])) {
+					powerpress_page_message_add_error(__('Error: the URL was not valid.', 'powerpress'));
+					continue;
+				}
+
+				// WHITESPACE-ONLY URL AS EMPTY
+				if (isset($Powerpress['url'])) {
+					$Powerpress['url'] = trim($Powerpress['url']);
+				}
+
 				if( empty($Powerpress['url']) && ( !empty($Powerpress['itunes_image']) || !empty($Powerpress['episode_title']) || !empty($Powerpress['feed_title']) || !empty($Powerpress['summary']) || !empty($Powerpress['subtitle']) || !empty(trim($Powerpress['show_notes'] ?? ''))) ) {
 				    $Powerpress['url'] = '';
 				    $error = __('WARNING: This post contains podcast data but no podcast sound file. ', 'powerpress');
@@ -2436,13 +2488,24 @@ function powerpress_edit_post($post_ID, $post)
 					continue; // Skip this enclosure entirely
 				}
 
-				if( !empty($GeneralSettings['default_url'])
-					&& stripos($MediaURL, 'http://') !== 0
-					&& stripos($MediaURL, 'https://') !== 0
-					&& empty($Powerpress['hosting']) ) // If the url entered does not start with a http:// or https://
-				{
-					if( !empty($MediaURL) )
-						$MediaURL = rtrim($GeneralSettings['default_url'], '/') .'/'. ltrim($MediaURL, '/');
+				// URL CHECK + DEFAULT URL FOR SCHEME-LESS ENTRIES
+				$main_url = powerpress_check_media_url(
+					$MediaURL,
+					$Powerpress['hosting'] ?? 0,
+					$GeneralSettings['default_url'] ?? '',
+					$main_reason
+				);
+				if ($main_url['forced']) {
+					$Powerpress['hosting'] = 0;
+				}
+				$MediaURL = $main_url['value'];
+				$Powerpress['url'] = $MediaURL;
+
+				// UNUSABLE URL ERROR
+				if ($MediaURL === '' && $main_reason !== '' && $main_reason !== 'empty') {
+					$shown = esc_html(substr($main_url['input'], 0, 80));
+					powerpress_page_message_add_error(sprintf(__('Error: "%s" is not a web address (http or https).', 'powerpress'), $shown));
+					continue;
 				}
 
 
@@ -2483,6 +2546,21 @@ function powerpress_edit_post($post_ID, $post)
 					{
 						// blubrry hosting
 						$MediaInfo = powerpress_get_media_info($Powerpress['url'], $Powerpress['program_keyword'] ?? '');
+
+						// FILE ALREADY ONLINE: ITS PUBLISHED RECORD, THE POSTED DURATION
+						if (isset($MediaInfo['error'])) {
+							$hosting_client = new PowerPress_Hosting();
+							$published = $hosting_client->publishedRecord($Powerpress['url'], $Powerpress['program_keyword'] ?? '');
+							if ($published) {
+								$MediaURL = $published['url'];
+								$Powerpress['podcast_id'] = $published['podcast_id'] ?? ($Powerpress['podcast_id'] ?? '');
+								$MediaInfo = [
+									'length' => $published['length'] ?? '',
+									'duration' => sprintf('%02d:%02d:%02d', $Powerpress['duration_hh'] ?? 0, $Powerpress['duration_mm'] ?? 0, $Powerpress['duration_ss'] ?? 0),
+								];
+							}
+						}
+
 						if( isset($MediaInfo['error']) )
 						{
 							$error = __('Blubrry Hosting Error (media info)', 'powerpress') . ': ' . $MediaInfo['error'];
@@ -2490,7 +2568,11 @@ function powerpress_edit_post($post_ID, $post)
 							$MediaInfo = null;
 						}
 					}
-					else if( !empty($Powerpress['url']) && SSRFCheck($MediaURL, $feed_slug) )
+					else if( !empty($Powerpress['url']) && !SSRFCheck($MediaURL, $feed_slug) )
+					{
+						continue;
+					}
+					else if( !empty($Powerpress['url']) )
 					{
 						// local/external media
 						$MediaInfo = powerpress_get_media_info_local($MediaURL, $ContentType, 0, ($set_duration == 0) ? '' : $Duration);
@@ -2555,15 +2637,40 @@ function powerpress_edit_post($post_ID, $post)
                 $AltEnclosureData = [];
                 if (!empty($Powerpress['alternate_enclosure'])) {
                     foreach ($Powerpress['alternate_enclosure'] as $alt_enclosure_data) {
-                        $MediaURL = str_replace(['<', '>', '"', '\''], ['', '', '', ''], $alt_enclosure_data['url']);
-						 // Check alternate enclosure hosting flag
-                        if( !empty($GeneralSettings['default_url'])
-                            && stripos($MediaURL, 'http://') !== 0
-                            && stripos($MediaURL, 'https://') !== 0
-                            && empty($alt_enclosure_data['hosting']) ) {
-                            if( !empty($MediaURL) ) {
-                                $MediaURL = rtrim($GeneralSettings['default_url'], '/') .'/'. ltrim($MediaURL, '/');
+                        // TEXT-ONLY ALT URL
+                        if (isset($alt_enclosure_data['url']) && !is_string($alt_enclosure_data['url'])) {
+                            powerpress_page_message_add_error(
+                                __('Alternate Enclosure Error: the URL was not valid.', 'powerpress')
+                            );
+                            continue;
+                        }
+
+                        // NORMALIZED URL OR HOSTED FILENAME
+                        $alt = powerpress_check_media_url(
+                            $alt_enclosure_data['url'] ?? '',
+                            $alt_enclosure_data['hosting'] ?? 0,
+                            $GeneralSettings['default_url'] ?? '',
+                            $url_reason
+                        );
+
+                        // URL FORCES HOSTING 0
+                        if ($alt['forced']) {
+                            $alt_enclosure_data['hosting'] = 0;
+                        }
+
+                        $MediaURL = $alt['value'];
+
+                        // ERROR ON EMPTY RESULT W/ REASON
+                        if ($MediaURL === '') {
+                            if ($url_reason !== '' && $url_reason !== 'empty') {
+                                $shown = esc_html(substr($alt['input'], 0, 80));
+                                $message = sprintf(
+                                    __('Alternate Enclosure Error: "%s" is not a web address (http or https).', 'powerpress'),
+                                    $shown
+                                );
+                                powerpress_page_message_add_error($message);
                             }
+                            continue;
                         }
 
                         if (!empty($MediaURL)) {
@@ -2596,6 +2703,16 @@ function powerpress_edit_post($post_ID, $post)
                                         $FileSize = $alt_enclosure_data['size']; // Legacy Variable handling
                                     } else if (!empty($alt_enclosure_data['hosting']) && !empty($MediaURL)) {
                                         $MediaInfo = powerpress_get_media_info($MediaURL, $Powerpress['program_keyword']);
+
+                                        // FILE ALREADY ONLINE: ITS PUBLISHED SIZE, ON THE SAVE'S SHARED LOOKUP CLIENT
+                                        if (isset($MediaInfo['error'])) {
+                                            $hosting_client = $hosting_client ?? new PowerPress_Hosting();
+                                            $published = $hosting_client->publishedRecord($MediaURL, $Powerpress['program_keyword'] ?? '');
+                                            if ($published) {
+                                                $MediaInfo = ['length' => $published['length'] ?? ''];
+                                            }
+                                        }
+
                                         if (!isset($MediaInfo['error']) ) {
                                             $FileSize = $MediaInfo['length'];
                                         } else {
@@ -2619,23 +2736,41 @@ function powerpress_edit_post($post_ID, $post)
 											$uri_hosting = '';
 											$uri_contentType = '';
 
-											if (is_array($uri_data) && !empty($uri_data['uri'])) {
-												$uri_value = $uri_data['uri'];
+											if (is_array($uri_data) && !empty($uri_data['uri']) && is_string($uri_data['uri'])) {
+												$uri_value = trim($uri_data['uri']);
 												$uri_hosting = $uri_data['hosting'] ?? '';
 												$uri_contentType = $uri_data['contentType'] ?? '';
-											} 
-
-											if (!empty($GeneralSettings['default_url'])
-												&& !empty($uri_value)
-												&& empty($uri_hosting)
-												&& stripos($uri_value, 'http://') !== 0
-												&& stripos($uri_value, 'https://') !== 0) {
-												$default_base = rtrim($GeneralSettings['default_url'], '/');
-												$uri_path = ltrim($uri_value, '/');
-												$uri_value = "{$default_base}/{$uri_path}";
+											} else if (is_array($uri_data) && isset($uri_data['uri']) && !is_string($uri_data['uri'])) {
+												powerpress_page_message_add_error(__('Alternate Enclosure Error: the URI was not valid.', 'powerpress'));
 											}
 
-											$cleanUri = ($uri_hosting == 1) ? sanitize_text_field($uri_value) : esc_url_raw(sanitize_text_field($uri_value));
+											// INVALID UTF-8 URI DROPPED W/ ERROR
+											if (wp_check_invalid_utf8($uri_value) !== $uri_value) {
+												powerpress_page_message_add_error(__('Alternate Enclosure Error: the URI was not valid.', 'powerpress'));
+												$uri_value = '';
+											}
+
+											// NORMALIZED URI OR HOSTED FILENAME
+											$alt = powerpress_check_media_url(
+												$uri_value,
+												$uri_hosting,
+												$GeneralSettings['default_url'] ?? '',
+												$uri_reason
+											);
+											$cleanUri = $alt['value'];
+
+											// ERROR ON EMPTY RESULT W/ REASON
+											if ($cleanUri === '' && $uri_reason !== '' && $uri_reason !== 'empty') {
+												$shown = esc_html(substr($alt['input'], 0, 80));
+												$message = sprintf(__('Alternate Enclosure Error: "%s" is not a web address (http or https).', 'powerpress'), $shown);
+												powerpress_page_message_add_error($message);
+											}
+
+											// URL FORCES HOSTING 0
+											if ($alt['forced']) {
+												$uri_hosting = 0;
+											}
+
 											if (!empty($cleanUri)) {
 												$cleanContentType = sanitize_text_field($uri_contentType);
 												if (empty($cleanContentType)) {
@@ -2651,8 +2786,19 @@ function powerpress_edit_post($post_ID, $post)
 									}
 
                                     if (!empty($MediaURL)) {
+                                        // SANITIZED URL + ERROR ON EMPTY RESULT
+                                        $cleanMediaURL = ($alt_hosting == 1)
+                                            ? wp_strip_all_tags($MediaURL)
+                                            : esc_url_raw($MediaURL);
+                                        if ($cleanMediaURL === '') {
+                                            powerpress_page_message_add_error(
+                                                __('Alternate Enclosure Error: the URL is not a valid web address.', 'powerpress')
+                                            );
+                                            continue;
+                                        }
+
                                         $AltEnclosureData[] = [
-                                            	'url' => ($alt_hosting == 1) ? sanitize_text_field($MediaURL) : esc_url_raw(sanitize_text_field($MediaURL)),
+                                                'url' => $cleanMediaURL,
                                                 'length' => $FileSize,
                                                 'type' => $ContentType,
                                                 'hosting' => $alt_enclosure_data['hosting'],
@@ -2685,7 +2831,7 @@ function powerpress_edit_post($post_ID, $post)
 
 				// Value Recipient
 				if (isset($Powerpress['inherit_channel_recipients']))
-					$ToSerialize['inherit_channel_recipient'] = $Powerpress['inherit_channel_recipients'];
+					$ToSerialize['inherit_channel_recipients'] = $Powerpress['inherit_channel_recipients'];
 				if (isset($Powerpress['value_recipients']) && is_array($Powerpress['value_recipients'])) {
                     $fee_split_total = 0;
                     $split_total = 0;
@@ -2944,16 +3090,19 @@ function powerpress_edit_post($post_ID, $post)
 				if( isset($Powerpress['author']) && trim($Powerpress['author']) != '' ) 
 					$ToSerialize['author'] = stripslashes($Powerpress['author']);
 				// iTunes Explicit
-				if( isset($Powerpress['explicit']) && trim($Powerpress['explicit']) != '' ) 
-					$ToSerialize['explicit'] = stripslashes($Powerpress['explicit']);
+				$explicit = powerpress_valid_explicit($Powerpress['explicit'] ?? null);
+				if ($explicit !== null) {
+					$ToSerialize['explicit'] = $explicit;
+				}
+
 				// Google Play Explicit
 				if( isset($Powerpress['gp_explicit']) && trim($Powerpress['gp_explicit']) == '1' )
 					$ToSerialize['gp_explicit'] = stripslashes($Powerpress['gp_explicit']);
 				// iTunes Episode image
-				if( isset($Powerpress['itunes_image']) && trim($Powerpress['itunes_image']) != '' ) 
+				if( isset($Powerpress['itunes_image']) && is_string($Powerpress['itunes_image']) && trim($Powerpress['itunes_image']) != '' ) 
 					$ToSerialize['itunes_image'] = stripslashes($Powerpress['itunes_image']);
 
-				if( isset($Powerpress['episode_title']) && trim($Powerpress['episode_title']) != '' ) 
+				if( isset($Powerpress['episode_title']) && is_string($Powerpress['episode_title']) && trim($Powerpress['episode_title']) != '' ) 
 					$ToSerialize['episode_title'] = stripslashes($Powerpress['episode_title']);
 				if( isset($Powerpress['episode_no']) && trim($Powerpress['episode_no']) != '' ) {
 				    if (intval($Powerpress['episode_no']) < 0) {
@@ -3380,8 +3529,9 @@ function powerpress_edit_post($post_ID, $post)
                         // because auth key is the same across the whole site and each feed url is being passed, it doesn't matter what program keyword we use to call the api
                         $Podping->publish($url, $GeneralSettings['blubrry_program_keyword']);
                     } catch (Exception $e) {
-                        if (defined('WP_DEBUG') && WP_DEBUG) {
-                            powerpress_page_message_add_error($e->getMessage());
+                        // REJECTED LOGIN STOPS THE REMAINING FEEDS
+                        if (PowerPressPodping::reportFailure($e)) {
+                            break;
                         }
                     }
                 }

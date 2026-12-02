@@ -231,7 +231,7 @@ label[class^="pp-label"] {
         <?php
         if ($config['context'] === 'item') {
             // Get channel-level credits data
-            $FeedSettings = get_option('powerpress_feed');
+            $FeedSettings = get_option(powerpress_channel_option_name($FeedSlug));
             $channel_credits_data = [];
 
             // nested

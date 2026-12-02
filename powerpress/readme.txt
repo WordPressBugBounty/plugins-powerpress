@@ -4,7 +4,7 @@ Tags: podcast, apple podcasts, podcast rss feed, spotify, podcast publishing
 Requires at least: 3.6
 Requires PHP: 5.2
 Tested up to: 7.1
-Stable tag: 11.18.5
+Stable tag: 11.18.6
 Donate link: https://blubrry.com/services/podcast-hosting/
 License: GPLv2 or later
 
@@ -164,6 +164,17 @@ If you are a fan of PowerPress, we would greatly appreciate it if you could take
 
 
 == Changelog ==
+
+= 11.18.6 =
+* Fix podping resending a rejected Blubrry login on every save
+* Show the reconnect notice when Blubrry rejects a saved login
+* Fix Blubrry Hosting media info errors and missing episode details
+* Fix alternate enclosure URLs losing their encoded characters
+* Fix podcast:locked owner email ignoring the Include email in feed setting
+* Fix media and artwork URL checks
+* Fix Advanced settings layout
+* Show saved per-channel descriptions and trailers in custom feeds
+* Security improvements
 
 = 11.18.5 =
 * Fix alternate enclosure size check downloading redirected media

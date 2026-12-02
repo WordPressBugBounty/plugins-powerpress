@@ -657,8 +657,6 @@ function goToPodcastSEO() {
     return false;
 }
 </script>
-<div style="margin-left: 10px;">
-
     <button type="button" style="display: none;" id="advanced-default-open" class="pp-sidenav-tablinks active" onclick="sideNav(event, 'advanced-all')"><img class="pp-nav-icon" style="width: 22px;" alt="" src="<?php echo powerpress_get_root_url(); ?>images/settings_nav_icons/rss-symbol.svg"><?php echo htmlspecialchars(__('Hidden button', 'powerpress')); ?></button>
 	<div id="advanced-all" class="pp-sidenav-tab active">
         <h1 class="pp-heading"><?php echo __('Advanced Settings', 'powerpress'); ?></h1>
@@ -832,16 +830,16 @@ function goToPodcastSEO() {
         <div>
             <input class="pp-settings-checkbox" style="margin-top: 3em;" type="checkbox" name="General[powerpress_accept_json]" value="1" <?php echo ( !empty($General['powerpress_accept_json']) ?' checked':''); ?> />
             <div class="pp-settings-subsection" style="border-bottom: none; margin-top: 2em;">
-                <p class="pp-main"><?php echo __('Allow JSON uploads', 'powerpress'); ?></p>
-                <p class="pp-sub"><?php echo __('Check this box if you plan to upload chapter files to your WordPress site.', 'powerpress'); ?>
+                <p class="pp-main"><?php esc_html_e('Allow JSON uploads', 'powerpress'); ?></p>
+                <p class="pp-sub"><?php esc_html_e('Check this box if you plan to upload chapter files to your WordPress site.', 'powerpress'); ?>
                 </p>
             </div>
         </div>
         <div>
             <input class="pp-settings-checkbox" style="margin-top: 3em;" type="checkbox" name="General[powerpress_self_hosted_media]" value="1" <?php echo ( !empty($General['powerpress_self_hosted_media']) ?' checked':''); ?> />
             <div class="pp-settings-subsection" style="border-bottom: none; margin-top: 2em;">
-                <p class="pp-main"><?php echo __('Disable server-side request forgery check', 'powerpress'); ?></p>
-                <p class="pp-sub"><?php echo __('Check this box if you host your podcast media on your WordPress site or somewhere in your local network, so that we can validate your media.', 'powerpress'); ?>
+                <p class="pp-main"><?php esc_html_e('Allow media on this site\'s own domain when it resolves to a private address', 'powerpress'); ?></p>
+                <p class="pp-sub"><?php esc_html_e('Check this box if your podcast media is served from this WordPress site\'s own domain and that domain resolves to a private address on your network (split DNS). Other private addresses stay blocked.', 'powerpress'); ?>
                 </p>
             </div>
         </div>
@@ -849,7 +847,6 @@ function goToPodcastSEO() {
         powerpressadmin_edit_media_statistics($General);
         powerpress_settings_tab_footer(); ?>
 	</div>
-</div>
 
 <?php
 }

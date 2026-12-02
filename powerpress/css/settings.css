@@ -47,7 +47,14 @@
     display: none;
     border-top: none;
     padding: 0 40px 0 0;
-    height: 100%;
+    height: auto;
+}
+
+/* TAB CLEARFIX FOR FLOATED SIDE-NAV */
+.pp-tabcontent::after {
+    content: "";
+    display: table;
+    clear: both;
 }
 
 .pp-tabcontent.active {

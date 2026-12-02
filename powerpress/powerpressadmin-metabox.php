@@ -422,16 +422,17 @@ function seo_tab($FeedSlug, $ExtraData, $iTunesExplicit, $seo_feed_title, $Gener
                         </div>
                         <?php
                         $show_explicit = !isset($GeneralSettings['new_episode_box_explicit']) || $GeneralSettings['new_episode_box_explicit'] == 1;
+                        $iTunesExplicit = ($iTunesExplicit === null || $iTunesExplicit === '') ? 0 : powerpress_valid_explicit($iTunesExplicit);
                         if ($show_explicit) { ?>
                             <div id="pp-explicit-container-<?php echo $FeedSlug; ?>" class="col-12 col-lg-4">
-                                <input type="number" style="display: none" id="powerpress_explicit_<?php echo $FeedSlug; ?>" name="Powerpress[<?php echo $FeedSlug; ?>][explicit]" value="<?php echo $iTunesExplicit ? $iTunesExplicit : 0; ?>">
+                                <input type="number" style="display: none" id="powerpress_explicit_<?php echo esc_attr($FeedSlug); ?>" name="Powerpress[<?php echo esc_attr($FeedSlug); ?>][explicit]" value="<?php echo esc_attr($iTunesExplicit ?? ''); ?>">
                                 <label class="pp-ep-box-label" style="display: block; padding-bottom: 10px;" for="explicit-switch-base-<?php echo $FeedSlug; ?>"><?php echo esc_html(__("Explicit Setting", "powerpress")); ?></label>
                                 <div id="explicit-switch-base-<?php echo $FeedSlug; ?>">
                                     <div id="clean-<?php echo $FeedSlug; ?>" title="<?php echo esc_attr(__("Clean content", "powerpress")); ?>" onclick="powerpress_changeExplicitSwitch(this)"
-                                        <?php echo $iTunesExplicit == 2 ? '' : ' style="border-right: 1px solid #b3b3b3;"' ?> class="<?php echo $iTunesExplicit == 2 || $iTunesExplicit == 0 ? 'explicit-selected' : 'pp-explicit-option' ?>">
+                                        <?php echo $iTunesExplicit === 2 ? '' : ' style="border-right: 1px solid #b3b3b3;"' ?> class="<?php echo $iTunesExplicit === 2 || $iTunesExplicit === 0 ? 'explicit-selected' : 'pp-explicit-option' ?>">
                                             <?php echo esc_html(__('CLEAN', 'powerpress')); ?></div>
                                     <div id="explicit-<?php echo $FeedSlug; ?>" title="<?php echo esc_attr(__("Explicit content", "powerpress")); ?>" onclick="powerpress_changeExplicitSwitch(this)"
-                                        <?php echo $iTunesExplicit == 2 ? ' style="border-left: 1px solid #b3b3b3;"' : '' ?> class="<?php echo $iTunesExplicit == 1 ? 'explicit-selected' : 'pp-explicit-option' ?>">
+                                        <?php echo $iTunesExplicit === 2 ? ' style="border-left: 1px solid #b3b3b3;"' : '' ?> class="<?php echo $iTunesExplicit === 1 ? 'explicit-selected' : 'pp-explicit-option' ?>">
                                             <?php echo esc_html(__('EXPLICIT', 'powerpress')); ?>
                                     </div>
                                 </div>
