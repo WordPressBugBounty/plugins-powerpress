@@ -1,13 +1,15 @@
 <?php
 	// powerpress-feed-auth.php
 	
-	function powerpress_feed_auth($feed_slug)
-	{
+	/** basic auth for protected channel feed */
+	function powerpress_feed_auth($feed_slug, $FeedSettings = false) {
 		// See if a filter exists to perform the authentication...
 		$authenticated = apply_filters('powerpress_feed_auth', false, 'channel', $feed_slug);
 		if( !$authenticated )
 		{
-			$FeedSettings = get_option('powerpress_feed_'.$feed_slug);
+			// CHANNEL SETTINGS + REALM NAME
+			$FeedSettings = $FeedSettings ?: get_option("powerpress_feed_{$feed_slug}");
+			$realm = $FeedSettings['title'] ?? $feed_slug;
 			
 			/*
 			 * php-cgi under Apache does not pass HTTP Basic user/pass to PHP by default
@@ -24,7 +26,7 @@
 			}
 			
 			if( !isset($_SERVER['PHP_AUTH_USER']) || !isset($_SERVER['PHP_AUTH_PW']) ) {
-				powerpress_feed_auth_basic( $FeedSettings['title'] );
+				powerpress_feed_auth_basic($realm);
 				exit;
 			}
 				
@@ -46,12 +48,12 @@
 				// Check capability...
 				if( $userObj->has_cap( $FeedSettings['premium'] ) )
 					return; // Nice, let us continue...
-				powerpress_feed_auth_basic( $FeedSettings['title'], __('Access Denied', 'powerpress') );
+				powerpress_feed_auth_basic($realm, __('Access Denied', 'powerpress'));
 				exit;
 			}
 			
 			// If we made it this far, then there was a wp_authenticate error...
-			powerpress_feed_auth_basic( $FeedSettings['title'], $userObj );
+			powerpress_feed_auth_basic($realm, $userObj);
 			exit;
 		}
 	}

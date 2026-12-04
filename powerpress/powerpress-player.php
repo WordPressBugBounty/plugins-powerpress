@@ -159,6 +159,13 @@ function powerpress_shortcode_handler( $attributes, $content = null )
 		if( filter_var($content_url, FILTER_VALIDATE_URL) )
 			$url = esc_url_raw($content_url);
 	}
+
+	// PASSWORD-PROTECTED POST EPISODE WITHHELD OUTSIDE URL PLAYER + EDITOR PREVIEW
+	$url_player = $url && !$sample;
+	$preview = $sample && !empty($post) && current_user_can('edit_post', $post->ID);
+	if (!$url_player && !$preview && !empty($post) && post_password_required($post)) {
+		return '';
+	}
 	
 	if( $url && !$sample )
 	{
@@ -170,14 +177,9 @@ function powerpress_shortcode_handler( $attributes, $content = null )
 	}
 	else if( $channel )
 	{
-	    if (!empty($post)) {
-            $post_id = $post->ID;
-        } else {
-	        $post_id = -1;
-        }
-        $EpisodeData = powerpress_get_enclosure_data($post_id, $channel);
-		if( !empty($EpisodeData['embed']) )
-			$return = SanitizeEmbed($EpisodeData['embed']);
+        // CURRENT POST EPISODE DATA
+        $post_id = !empty($post) ? $post->ID : 0;
+        $EpisodeData = $post_id ? (powerpress_get_enclosure_data($post_id, $channel) ?: []) : [];
 		
 		// Shortcode over-ride settings:
 		if( !empty($image) )
@@ -203,12 +205,17 @@ function powerpress_shortcode_handler( $attributes, $content = null )
 
 
         $GeneralSettings = get_option('powerpress_general', []);
-		if( isset($GeneralSettings['premium_caps']) && $GeneralSettings['premium_caps'] && !powerpress_premium_content_authorized($channel) )
+		if( isset($GeneralSettings['premium_caps']) && $GeneralSettings['premium_caps'] && !powerpress_premium_content_authorized($channel, $post_id) )
 		{
 			$return .= powerpress_premium_content_message($post_id, $channel, $EpisodeData);
 		}
 		else
 		{
+			// EPISODE EMBED
+			if (!empty($EpisodeData['embed'])) {
+				$return .= SanitizeEmbed($EpisodeData['embed']);
+			}
+
 			// If the shortcode specifies a channel, than we definitely want to include the player even if $EpisodeData['no_player'] is true...
 			if( !isset($EpisodeData['no_player']) && !empty($EpisodeData['url']) ) {
 				do_action('wp_powerpress_player_scripts');
@@ -274,6 +281,12 @@ function powerpress_shortcode_handler( $attributes, $content = null )
                 if (!$EpisodeData)
                     continue;
 
+                // PROTECTED CHANNEL EPISODE MESSAGE
+                if (isset($GeneralSettings['premium_caps']) && $GeneralSettings['premium_caps'] && !powerpress_premium_content_authorized($feed_slug, $post->ID)) {
+                    $return .= powerpress_premium_content_message($post->ID, $feed_slug, $EpisodeData);
+                    continue;
+                }
+
                 if (!empty($EpisodeData['embed']))
                     $return .= SanitizeEmbed($EpisodeData['embed']);
 
@@ -284,11 +297,6 @@ function powerpress_shortcode_handler( $attributes, $content = null )
                     $EpisodeData['width'] = $width;
                 if (!empty($height))
                     $EpisodeData['height'] = $height;
-
-                if (isset($GeneralSettings['premium_caps']) && $GeneralSettings['premium_caps'] && !powerpress_premium_content_authorized($feed_slug)) {
-                    $return .= powerpress_premium_content_message($post->ID, $feed_slug, $EpisodeData);
-                    continue;
-                }
 
                 if (!isset($EpisodeData['no_player'])) {
                     do_action('wp_powerpress_player_scripts');
@@ -807,8 +815,9 @@ function powerpressplayer_mediaobjects($type, $content, $media_url, $EpisodeData
 		$post = get_post( );
 		if (!empty($post)) {
             // Get a subtitle from the post content or excerpt...
-            $subtitle = strip_tags($post->post_excerpt);
-            if (empty($subtitle)) {
+            $locked = post_password_required($post);
+            $subtitle = $locked ? '' : strip_tags($post->post_excerpt);
+            if (empty($subtitle) && !$locked) {
                 $subtitle = $post->post_content;
                 $subtitle = strip_shortcodes($subtitle);
                 $subtitle = str_replace(']]>', ']]&gt;', $subtitle);
@@ -1074,22 +1083,6 @@ add_filter('powerpress_player_links', 'powerpressplayer_link_title', 1000, 3);
 /*
 Do Play in new Window
 */
-function powerpress_player_media_viewable($post_id): bool {
-	$post_id = (int) $post_id;
-	$post = $post_id ? get_post($post_id) : null;
-	if (!$post)
-		return false;
-
-	$publicly_viewable = function_exists('is_post_publicly_viewable') ? is_post_publicly_viewable($post) : ('publish' === get_post_status($post));
-	if (!$publicly_viewable && !current_user_can('read_post', $post->ID))
-		return false;
-
-	if (post_password_required($post))
-		return false;
-
-	return true;
-}
-
 function powerpress_do_pinw($pinw, $process_podpress)
 {
 	if( !WP_DEBUG && defined('POWERPRESS_FIX_WARNINGS') )
@@ -1125,7 +1118,7 @@ body { font-size: 13px; font-family: Arial, Helvetica, sans-serif; /* width: 100
 <div style="margin: 5px;">
 <?php
 	
-	if( !$EpisodeData || !powerpress_player_media_viewable($post_id) )
+	if( !$EpisodeData || !powerpress_episode_media_viewable($post_id) )
 	{
 		echo '<p>'.  __('Unable to retrieve media information.', 'powerpress') .'</p>';
 	}
@@ -1167,7 +1160,7 @@ function powerpress_do_embed($player, $embed, $process_podpress)
 
 	$GeneralSettings = get_option('powerpress_general', []);
 	if (!$EpisodeData
-		|| !powerpress_player_media_viewable($post_id)
+		|| !powerpress_episode_media_viewable($post_id)
 		|| (!empty($GeneralSettings['premium_caps']) && !powerpress_premium_content_authorized($feed_slug, $post_id)))
 		exit;
 

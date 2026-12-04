@@ -4,7 +4,7 @@ Tags: podcast, apple podcasts, podcast rss feed, spotify, podcast publishing
 Requires at least: 3.6
 Requires PHP: 5.2
 Tested up to: 7.1
-Stable tag: 11.18.6
+Stable tag: 11.18.7
 Donate link: https://blubrry.com/services/podcast-hosting/
 License: GPLv2 or later
 
@@ -164,6 +164,12 @@ If you are a fan of PowerPress, we would greatly appreciate it if you could take
 
 
 == Changelog ==
+
+= 11.18.7 =
+* Fix playlists not loading below an empty playlist
+* Fix the podcast shortcode showing another post's episode in widgets
+* Fix PHP 8.1 deprecation notices from the podcast shortcode
+* Security improvements
 
 = 11.18.6 =
 * Fix podping resending a rejected Blubrry login on every save

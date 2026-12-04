@@ -190,10 +190,21 @@ function powerpress_playlist_episodes($args)
 	$results_data = $wpdb->get_results($query, ARRAY_A);
 	if( $results_data )
 	{
+		$GeneralSettings = get_option('powerpress_general', []);
 		foreach( $results_data as $null=> $row )
 		{
 			if( empty($row['meta_value']) )
 				continue;
+
+			// PASSWORD-PROTECTED + NON-PUBLIC EPISODES SKIPPED
+			if (!powerpress_episode_media_viewable($row['ID'])) {
+				continue;
+			}
+
+			// PROTECTED CHANNEL EPISODES SKIPPED
+			if (!empty($GeneralSettings['premium_caps']) && !powerpress_premium_content_authorized($args['slug'], $row['ID'])) {
+				continue;
+			}
 			
 			$EnclosureData = powerpress_get_enclosure_data($row['ID'], $args['slug'], $row['meta_value']);
 			$return[ $row['ID'] ] = array();
@@ -283,9 +294,6 @@ function powerpress_playlist_shortcode( $attr ) {
 		return '';
 	}
 
-	static $instance = 0;
-	$instance++;
-	
 	/*
 	if ( ! empty( $attr['ids'] ) ) {
 		// 'ids' is explicitly ordered, unless you specify otherwise.
@@ -518,8 +526,9 @@ function powerpress_playlist_shortcode( $attr ) {
 
 	ob_start();
 
-	if ( 1 === $instance ) {
-		do_action( 'powerpress_playlist_scripts', $type, $style );
+	// PLAYLIST ASSETS ON FIRST RENDERED PLAYLIST
+	if (!did_action('powerpress_playlist_scripts')) {
+		do_action('powerpress_playlist_scripts', $type, $style);
 	} ?>
 <div class="wp-playlist wp-<?php echo $safe_type ?>-playlist wp-playlist-<?php echo $safe_style ?>">
 	<?php if ( 'audio' === $type ): ?>

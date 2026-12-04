@@ -3,7 +3,7 @@
 Plugin Name: Blubrry PowerPress
 Plugin URI: https://blubrry.com/services/powerpress-plugin/
 Description: <a href="https://blubrry.com/services/powerpress-plugin/" target="_blank">Blubrry PowerPress</a> is the No. 1 Podcasting plugin for WordPress. Developed by podcasters for podcasters; features include Simple and Advanced modes, multiple audio/video player options, subscribe to podcast tools, podcast SEO features, and more! Fully supports Apple Podcasts (previously iTunes), Google Podcasts, Spotify, and Blubrry Podcasting directories, as well as all podcast applications and clients.
-Version: 11.18.6
+Version: 11.18.7
 Author: Blubrry
 Author URI: https://blubrry.com/
 Requires at least: 3.6
@@ -134,7 +134,7 @@ function PowerPress_PRT_incidence_response() {
 add_action('init', 'PowerPress_PRT_incidence_response');
 
 // WP_PLUGIN_DIR (REMEMBER TO USE THIS DEFINE IF NEEDED)
-define('POWERPRESS_VERSION', '11.18.6' );
+define('POWERPRESS_VERSION', '11.18.7' );
 
 // Translation support:
 if ( !defined('POWERPRESS_ABSPATH') )
@@ -403,7 +403,7 @@ function powerpress_content($content)
             //if( preg_match('/\[powerpress(.*)\]/is', $content) == 0 )
             if (!isset($ExcludePlayers[$feed_slug])) // If the player is not in our exclude list because it's already in the post body somewhere...
             {
-                if (isset($GeneralSettings['premium_caps']) && $GeneralSettings['premium_caps'] && !powerpress_premium_content_authorized($feed_slug)) {
+                if (isset($GeneralSettings['premium_caps']) && $GeneralSettings['premium_caps'] && !powerpress_premium_content_authorized($feed_slug, $post->ID)) {
                     $new_content .= powerpress_premium_content_message($post->ID, $feed_slug, $EpisodeData);
                 } else {
                     if ($GeneralSettings['player_function'] != 3 && $GeneralSettings['player_function'] != 0) // Play in new window only or disabled
@@ -3622,11 +3622,36 @@ function powerpress_do_podcast_feed($for_comments=false)
 
         if( $feed_slug != 'podcast' )
         {
+            // CUSTOM CHANNEL PROTECTION
             $FeedSettings = get_option('powerpress_feed_'.$feed_slug);
-            if( !empty($FeedSettings['premium']) )
-            {
-                require_once( POWERPRESS_ABSPATH.'/powerpress-feed-auth.php');
-                powerpress_feed_auth( $feed_slug );
+            $protectedChannels = [];
+            if (!empty($FeedSettings['premium'])) {
+                $protectedChannels[] = $FeedSettings;
+            }
+
+            // FEED POST TYPE + EPISODE POST TYPE PROTECTION
+            if (!empty($GeneralSettings['posttype_podcasting'])) {
+                $postTypes = array_map('get_post_type', (array) $wp_query->posts);
+                if (!empty($powerpress_feed['post_type'])) {
+                    $postTypes[] = $powerpress_feed['post_type'];
+                }
+
+                foreach (array_diff(array_unique(array_filter($postTypes)), ['post']) as $postType) {
+                    $PostTypeSettings = get_option("powerpress_posttype_{$postType}", []);
+                    $capability = $PostTypeSettings[$feed_slug]['premium'] ?? '';
+                    $requiredCaps = array_column($protectedChannels, 'premium');
+                    if ($capability && !in_array($capability, $requiredCaps, true)) {
+                        $protectedChannels[] = $PostTypeSettings[$feed_slug];
+                    }
+                }
+            }
+
+            // SIGN-IN PER CAPABILITY
+            if ($protectedChannels) {
+                require_once(POWERPRESS_ABSPATH.'/powerpress-feed-auth.php');
+                foreach ($protectedChannels as $ChannelSettings) {
+                    powerpress_feed_auth($feed_slug, $ChannelSettings);
+                }
             }
         }
     }
@@ -3810,7 +3835,8 @@ function powerpress_init()
     // If we are to process podpress data..
     if( !empty($GeneralSettings['process_podpress']) )
     {
-        powerpress_podpress_redirect_check();
+        // PODPRESS REDIRECT AFTER CORE REWRITE FLUSHES DEFERRED TO WP_LOADED 10
+        add_action('wp_loaded', 'powerpress_podpress_redirect_check', 11);
     }
 
     // Add the podcast feeds;
@@ -4542,6 +4568,13 @@ function powerpress_podpress_redirect_check()
 
         if( is_numeric($post_id) && is_numeric($mediaNum))
         {
+            // PASSWORD-PROTECTED + NON-PUBLIC EPISODES SENT TO 404 FOR EVERY VISITOR
+            $post = (int) $post_id > 0 ? get_post((int) $post_id) : null;
+            $publicPost = $post && (function_exists('is_post_publicly_viewable') ? is_post_publicly_viewable($post) : get_post_status($post) === 'publish');
+            if (!$publicPost || !empty($post->post_password)) {
+                return;
+            }
+
             $EpisodeData = powerpress_get_enclosure_data_podpress($post_id, $mediaNum);
             if( $EpisodeData && isset($EpisodeData['url']) )
             {
@@ -4671,7 +4704,7 @@ function get_the_powerpress_content()
         //if( preg_match('/\[powerpress(.*)\]/is', $content) == 0 )
         if( !isset($ExcludePlayers[ $feed_slug ]) ) // If the player is not in our exclude list because it's already in the post body somewhere...
         {
-            if( isset($GeneralSettings['premium_caps']) && $GeneralSettings['premium_caps'] && !powerpress_premium_content_authorized($feed_slug) )
+            if( isset($GeneralSettings['premium_caps']) && $GeneralSettings['premium_caps'] && !powerpress_premium_content_authorized($feed_slug, $post->ID) )
             {
                 $new_content .=  powerpress_premium_content_message($post->ID, $feed_slug, $EpisodeData);
             }
@@ -5967,8 +6000,13 @@ function powerpress_channel_option_name($feed_slug): string {
     return $feed_slug === 'podcast' ? 'powerpress_feed' : "powerpress_feed_{$feed_slug}";
 }
 
-/** description and trailer data, the feed's own record on custom feeds, no podcast fallback */
+/** episode data for feed trailer + description */
 function powerpress_get_feed_episode_data($post_id, $EpisodeData = null) {
+    // PASSWORD-PROTECTED POST DATA WITHHELD
+    if (post_password_required($post_id)) {
+        return false;
+    }
+
     // PODCAST FEED OR ARCHIVE
     if (
         !powerpress_is_custom_podcast_feed()
@@ -6125,6 +6163,11 @@ function get_the_powerpress_all_players($slug = false, $no_link=false)
     {
         the_post();
 
+        // PASSWORD-PROTECTED POST SKIPPED
+        if (post_password_required()) {
+            continue;
+        }
+
         foreach( $ChannelSlugs as $null=> $feed_slug )
         {
             // Do we follow the global settings to disable a player?
@@ -6138,18 +6181,18 @@ function get_the_powerpress_all_players($slug = false, $no_link=false)
             if( !$EpisodeData )
                 continue;
 
+            // PROTECTED CHANNEL EPISODE MESSAGE
+            if (isset($GeneralSettings['premium_caps']) && $GeneralSettings['premium_caps'] && !powerpress_premium_content_authorized($feed_slug, get_the_ID())) {
+                $return .= powerpress_premium_content_message(get_the_ID(), $feed_slug, $EpisodeData);
+                continue;
+            }
+
             $AddDefaultPlayer = true;
             if( !empty($EpisodeData['embed']) )
             {
                 $return .= SanitizeEmbed($EpisodeData['embed']);
                 if( !empty($GeneralSettings['embed_replace_player']) )
                     $AddDefaultPlayer = false;
-            }
-
-            if( isset($GeneralSettings['premium_caps']) && $GeneralSettings['premium_caps'] && !powerpress_premium_content_authorized($feed_slug) )
-            {
-                $return .= powerpress_premium_content_message(get_the_ID(), $feed_slug, $EpisodeData);
-                continue;
             }
 
             if( !isset($EpisodeData['no_player']) && $AddDefaultPlayer )
@@ -6170,6 +6213,23 @@ function get_the_powerpress_all_players($slug = false, $no_link=false)
     return $return;
 }
 
+/** post media playable by current visitor */
+function powerpress_episode_media_viewable($post_id): bool {
+    $post_id = (int) $post_id;
+    $post = $post_id ? get_post($post_id) : null;
+    if (!$post)
+        return false;
+
+    $publicly_viewable = function_exists('is_post_publicly_viewable') ? is_post_publicly_viewable($post) : ('publish' === get_post_status($post));
+    if (!$publicly_viewable && !current_user_can('read_post', $post->ID))
+        return false;
+
+    if (post_password_required($post))
+        return false;
+
+    return true;
+}
+
 function powerpress_premium_content_authorized_filter($default, $feed_slug, $post_id = false)
 {
     if( $feed_slug != 'podcast' )
@@ -6179,12 +6239,12 @@ function powerpress_premium_content_authorized_filter($default, $feed_slug, $pos
             return current_user_can($FeedSettings['premium']);
     }
 
-    $post_type = get_query_var('post_type');
-    if ( is_array( $post_type ) ) {
-        $post_type = reset( $post_type ); // get first element in array
+    // EPISODE POST TYPE + REQUEST FALLBACK
+    $post_type = $post_id ? get_post_type($post_id) : '';
+    if (empty($post_type)) {
+        $post_type = get_query_var('post_type');
+        $post_type = is_array($post_type) ? reset($post_type) : $post_type;
     }
-    if (empty($post_type) && $post_id)
-        $post_type = get_post_type($post_id);
 
     if( $post_type != 'post' )
     {
@@ -6215,9 +6275,12 @@ function powerpress_premium_content_message($post_id, $feed_slug, $EpisodeData =
     if( !$EpisodeData )
         return '';
     $FeedSettings = get_option('powerpress_feed_'.$feed_slug);
-    $post_type = get_query_var('post_type');
-    if ( is_array( $post_type ) ) {
-        $post_type = reset( $post_type ); // get first element in array
+
+    // EPISODE POST TYPE + REQUEST FALLBACK
+    $post_type = $post_id ? get_post_type($post_id) : '';
+    if (empty($post_type)) {
+        $post_type = get_query_var('post_type');
+        $post_type = is_array($post_type) ? reset($post_type) : $post_type;
     }
 
     if( $post_type != 'post' )
