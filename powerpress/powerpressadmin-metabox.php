@@ -63,7 +63,8 @@ function episode_box_top($EnclosureURL, $FeedSlug, $ExtraData, $GeneralSettings,
                             <input type="text" id="powerpress_url_display_<?php echo $FeedSlug; ?>" data-feed-slug="<?php esc_attr_e($FeedSlug); ?>" title="<?php echo esc_attr(__('File Media or URL')); ?>"
                                 data-default-url="<?php echo esc_attr($GeneralSettings['default_url'] ?? ''); ?>"
                                 name="null" placeholder="https://example.com/path/to/media.mp3"
-                                value="<?php echo esc_attr($EnclosureURL); ?>" />
+                                value="<?php echo esc_attr($EnclosureURL); ?>"
+                                <?php echo (!empty($ExtraData['hosting']) ? 'readonly' : ''); ?> />
                         </div>
                         <div id="pp-change-media-file-<?php echo $FeedSlug; ?>" class="col-auto" style="display: none;">
                             <div id="save-media-<?php echo $FeedSlug; ?>" data-feed-slug="<?php esc_attr_e($FeedSlug); ?>" data-action="save" class="pp-blue-button"><?php echo esc_html(__('VERIFY', 'powerpress')); ?></div>

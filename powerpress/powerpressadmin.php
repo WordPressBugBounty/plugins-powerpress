@@ -2495,9 +2495,6 @@ function powerpress_edit_post($post_ID, $post)
 					$GeneralSettings['default_url'] ?? '',
 					$main_reason
 				);
-				if ($main_url['forced']) {
-					$Powerpress['hosting'] = 0;
-				}
 				$MediaURL = $main_url['value'];
 				$Powerpress['url'] = $MediaURL;
 
@@ -4080,6 +4077,7 @@ function powerpress_check_url(url, DestDiv, hosting)
 }
 
 
+/** media verify request, its jqXHR or nothing when none goes out */
 function powerpress_get_media_info(FeedSlug)
 {
 	if( jQuery('#powerpress_check_'+FeedSlug).css("display") != "none" )
@@ -4106,7 +4104,7 @@ function powerpress_get_media_info(FeedSlug)
 			jQuery('#powerpress_check_'+FeedSlug).css("display", 'inline-block');
             let payload = { action: 'powerpress_media_info', media_url : Value, feed_slug : encodeURIComponent(FeedSlug), hosting: Hosting, program_keyword: program_keyword, nonce: '<?php echo wp_create_nonce('powerpress-media-info'); ?>' };
             console.log(payload);
-			jQuery.ajax( {
+			return jQuery.ajax( {
 				type: 'POST',
 				url: '<?php echo admin_url(); ?>admin-ajax.php',
 				data: payload,
