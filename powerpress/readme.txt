@@ -1,10 +1,10 @@
 === PowerPress Podcasting plugin by Blubrry ===
 Contributors: amandato, blubrry
 Tags: podcast, apple podcasts, podcast rss feed, spotify, podcast publishing
-Requires at least: 3.6
-Requires PHP: 5.2
-Tested up to: 7.1
-Stable tag: 11.18.8
+Requires at least: 6.7
+Requires PHP: 7.2
+Tested up to: 7.2
+Stable tag: 11.19.0
 Donate link: https://blubrry.com/services/podcast-hosting/
 License: GPLv2 or later
 
@@ -164,6 +164,14 @@ If you are a fan of PowerPress, we would greatly appreciate it if you could take
 
 
 == Changelog ==
+
+= 11.19.0 =
+* Add an Episode Link field that sets the episode's link in the podcast feed
+* Require WordPress 6.7 and PHP 7.2, tested up to WordPress 7.2
+* Show the Dashboard statistics box only to administrators of sites connected to Blubrry
+* Hide the Welcome tab show card until a show is set up, and show only the details it has
+* Fix settings page tab and sidebar layout alongside some styling fixes
+* Security improvements
 
 = 11.18.8 =
 * Fix media uploaded to Blubrry from the episode box staying offline

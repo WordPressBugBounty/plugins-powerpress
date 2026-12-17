@@ -115,6 +115,7 @@
     $Settings['subscribe_feature_youtube_sidebar'] = (isset($General['subscribe_feature_youtube_sidebar']) ? $General['subscribe_feature_youtube_sidebar'] : false );
 
 
+if (!function_exists('subscribeSetting')) {
 function subscribeSetting($directory, $feed_url, $listing_url, $apple_claim_token = '') {
         $style = " style=\"height: 32px;\" ";
 	    $link_at_top = true;
@@ -338,9 +339,9 @@ function subscribeSetting($directory, $feed_url, $listing_url, $apple_claim_toke
                 break;
         }
     }
+}
 ?>
 
-<?php powerpress_render_sidenav_container('destinations', 'Destinations Settings and Blubrry Services', $General); ?>
 <?php
 
 $atleastOneEpisode = $hasBlubrryHosting = false;

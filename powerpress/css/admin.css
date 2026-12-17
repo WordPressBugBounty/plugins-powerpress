@@ -257,7 +257,7 @@ div.powerpress-error,
 #powerpress_admin_header h3,
 #powerpress_admin_header h4 {
 	line-height: 1.1;
-	margin: 10px 0 0 0;
+	margin: 10px 0 var(--pp-spacing-lg, 16px) 0;
 	padding: 0;
 	font-weight: bold;
 }
@@ -276,6 +276,13 @@ div.powerpress-error,
 	font-size: 15px;
 	font-weight: bold;
 }
+
+/* SUPPORT FOOTER */
+#powerpress_support_footer,
+#powerpress_support_footer p {
+	text-align: center;
+}
+
 #pp-getting-started-box {
 	max-width: 1200px;
 }
@@ -655,40 +662,70 @@ a.hosting-marketing-text {
 	margin-right: 28px;
 	margin-left: 28px;
 }
-.diagnostics-tab {
-	padding: 2vh 2% !important;
-	transition: auto !important;
-}
 .email-results {
 	border: 1px solid black;
 	margin: 15px 30px 15px 30px;
 	border-radius: 12px;
 }
-.pp-tab button {
-	background-color: inherit;
-	float: left;
-	border: none;
-	outline: none;
-	cursor: pointer;
-	padding: 3vh 3%;
-	transition: 0.3s;
-	width: auto;
-	font-size: 16px;
+
+/* TAB BAR */
+.pp-tab {
+	display: flex;
+	gap: 0.25rem;
+	overflow-x: auto;
+	overflow-y: hidden;
+	scrollbar-width: none;
+	background-color: var(--pp-color-white, #fff);
+	border-bottom: 1px solid var(--pp-color-gray-300, #ddd);
 }
-.pp-tab button.active {
-	border-bottom: 3px solid #1a6deb;
-	font-weight: bold;
-}
-.pp-tabcontent {
-	background-color: #ffffff;
+
+.pp-tab::-webkit-scrollbar {
 	display: none;
-	border-top: none;
-	padding: 0 40px 0 0;
-	height: auto;
 }
+
+.pp-tab button {
+	flex: 0 0 auto;
+	padding: 0.875rem 1.25rem;
+	font-family: inherit;
+	font-size: var(--pp-font-size-md, 16px);
+	font-weight: 600;
+	line-height: 1.25;
+	white-space: nowrap;
+	color: var(--pp-color-gray-800, #333);
+	background-color: transparent;
+	border: none;
+	border-bottom: 3px solid transparent;
+	cursor: pointer;
+	transition: background-color 0.2s, border-color 0.2s, color 0.2s;
+}
+
+.pp-tab button:hover {
+	background-color: var(--pp-color-gray-100, #f0f0f1);
+}
+
+.pp-tab button.active {
+	color: var(--pp-color-accent, #1a6deb);
+	border-bottom-color: var(--pp-color-accent, #1a6deb);
+}
+
+/* TAB PANELS */
+.pp-tabcontent {
+	display: none;
+	background-color: var(--pp-color-white, #fff);
+}
+
 .pp-tabcontent.active {
 	display: block;
 }
+
+/* TAB BAR MOBILE */
+@media (max-width: 768px) {
+	.pp-tab button {
+		padding: 0.75rem 1rem;
+		font-size: var(--pp-font-size-base, 14px);
+	}
+}
+
 .hosting-platform-img{
 	width: 25%;
 	float: left;

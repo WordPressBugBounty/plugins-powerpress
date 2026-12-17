@@ -183,7 +183,7 @@ class PowerPressProgramCard
 
     /**
      * builds program info for display
-     * default program: WP settings first, API as fallback
+     * default program or none: WP settings first, API as fallback
      * non-default programs: API only (no fallback to default's WP data)
      */
     private function build_program_info(): array {
@@ -217,8 +217,8 @@ class PowerPressProgramCard
         $has_real_api_image = !$this->is_placeholder_image($api_image);
         $image = $has_real_api_image ? $api_image : $default_image;
 
-        // 3. OVERLAY: default program overrides with WP settings
-        $is_default = ($this->program_keyword === $this->default_program_keyword);
+        // 3. OVERLAY: default program or none overrides with WP settings
+        $is_default = in_array($this->program_keyword, ['', $this->default_program_keyword], true);
         if ($is_default) {
             $wp_settings = $this->feed_settings;
 
@@ -633,6 +633,29 @@ class PowerPressProgramCard
        MAIN RENDER
        =========== */
 
+    /** statistics or saved show info present */
+    public function has_content(): bool {
+        // 1. STATISTICS WIDGET
+        if (!empty($this->stats_content) || $this->deferred) return true;
+
+        // 2. SAVED SHOW INFO + EPISODES + ARTWORK
+        return $this->has_show_info();
+    }
+
+    /** saved show info, episode count or real artwork */
+    private function has_show_info(): bool {
+        $info = $this->program_info;
+        $saved = [
+            $info['title'],
+            $info['author'],
+            $info['description'],
+            $info['category'],
+            $info['episode_count'],
+        ];
+
+        return !empty(array_filter($saved)) || !$this->is_placeholder_image($info['image']);
+    }
+
     public function render(string $new_post_query_string = ''): void {
         ?>
         <div class="pp-program-summary" id="pp-program-card"
@@ -1004,38 +1027,50 @@ class PowerPressProgramCard
        SHOW INFO CARD RENDERING
        ======================== */
 
-     private function render_show_info_card(): void {
-        $podcast_title = $this->program_info['title'] ?: __('Podcast', 'powerpress');
-        $episode_count = intval($this->program_info['episode_count']);
+    /** show title + episode count + artwork + saved facts */
+    private function render_show_info_card(): void {
+        // 1. EMPTY SWAP TARGET
+        if (!$this->has_show_info()) {
+            echo '<div class="prog-sum-head" id="pp-show-info-card"></div>';
+            return;
+        }
+
+        // 2. CARD
+        $info = $this->program_info;
+        $podcast_title = $info['title'] ?: __('Podcast', 'powerpress');
+        $episode_count = intval($info['episode_count']);
         $img_alt = sprintf(__('Cover art for %s', 'powerpress'), $podcast_title);
+        $placeholder_url = powerpress_get_root_url() . 'images/pts_cover.jpg';
+        $facts = [
+            'author' => [__('By', 'powerpress'), $info['author']],
+            'description' => [__('Description', 'powerpress'), $info['description']],
+            'category' => [__('Category', 'powerpress'), $info['category']],
+            'last-update' => [__('Last Upload', 'powerpress'), $this->format_date($info['last_update'])],
+            'created-date' => [__('Started Publishing', 'powerpress'), $this->format_date($info['created_date'])],
+        ];
         ?>
         <div class="prog-sum-head" id="pp-show-info-card" role="region" aria-labelledby="welcome-title">
             <div class="pp-program-card">
+                <!-- TITLE + EPISODE COUNT -->
                 <div class="pp-program-card__header">
                     <h2 class="pp-heading" id="welcome-title"><?php echo esc_html($podcast_title); ?></h2>
                     <div class="pp-program-card__episode-count" aria-label="<?php printf(esc_attr__('%d episodes published', 'powerpress'), $episode_count); ?>">
-                        <span class="pp-program-card__label" aria-hidden="true"><?php _e('Episodes', 'powerpress'); ?>:</span>
+                        <span class="pp-program-card__label" aria-hidden="true"><?php esc_html_e('Episodes', 'powerpress'); ?></span>
                         <span class="pp-episode-count" aria-hidden="true"><?php echo $episode_count; ?></span>
                     </div>
                 </div>
+
+                <!-- ARTWORK + FACTS -->
                 <div class="pp-program-card__body">
-                    <img id="welcome-preview-image" src="<?php echo esc_url($this->program_info['image']); ?>" alt="<?php echo esc_attr($img_alt); ?>" onerror="this.onerror=null; this.src='<?php echo esc_url(powerpress_get_root_url() . 'images/pts_cover.jpg'); ?>';" />
-                    <div class="pp-program-card__content">
-                        <p class="pp-program-card__author"><span class="pp-program-card__label"><?php _e('By', 'powerpress'); ?></span> <?php echo esc_html($this->program_info['author']); ?></p>
-
-                        <div class="pp-program-card__main">
-                            <p class="pp-program-card__description"><span class="pp-program-card__label"><?php _e('Description', 'powerpress'); ?>:</span> <?php echo esc_html($this->program_info['description']); ?></p>
-                        </div>
-
-                        <div class="pp-program-card__footer">
-                            <p class="pp-program-card__category"<?php echo empty($this->program_info['category']) ? ' style="display: none;"' : ''; ?>><span class="pp-program-card__label"><?php _e('Category', 'powerpress'); ?>:</span> <?php echo esc_html($this->program_info['category']); ?></p>
-                            <div class="pp-program-card__dates">
-                                <span class="pp-program-card__last-update"<?php echo empty($this->program_info['last_update']) ? ' style="display: none;"' : ''; ?>><span class="pp-program-card__label"><?php _e('Last Upload', 'powerpress'); ?>:</span> <?php echo esc_html($this->format_date($this->program_info['last_update'])); ?></span>
-                                <span class="pp-program-card__date-separator" aria-hidden="true"<?php echo (empty($this->program_info['last_update']) || empty($this->program_info['created_date'])) ? ' style="display: none;"' : ''; ?>>|</span>
-                                <span class="pp-program-card__created-date"<?php echo empty($this->program_info['created_date']) ? ' style="display: none;"' : ''; ?>><span class="pp-program-card__label"><?php _e('Started Publishing', 'powerpress'); ?>:</span> <?php echo esc_html($this->format_date($this->program_info['created_date'])); ?></span>
-                            </div>
-                        </div>
-                    </div>
+                    <img id="welcome-preview-image" class="pp-program-card__image" src="<?php echo esc_url($info['image']); ?>" alt="<?php echo esc_attr($img_alt); ?>" onerror="this.onerror=null; this.src='<?php echo esc_url($placeholder_url); ?>';" />
+                    <dl class="pp-program-card__facts">
+                        <?php foreach ($facts as $key => [$label, $value]) {
+                            if (empty($value)) continue;
+                            ?>
+                        <dt class="pp-program-card__label"><?php echo esc_html($label); ?></dt>
+                        <dd class="pp-program-card__value pp-program-card__<?php echo esc_attr($key); ?>"><?php echo esc_html($value); ?></dd>
+                        <?php } ?>
+                    </dl>
                 </div>
             </div>
         </div>

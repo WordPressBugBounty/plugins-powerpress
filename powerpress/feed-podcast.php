@@ -160,12 +160,14 @@ echo '<?xml version="1.0" encoding="'.get_option('blog_charset').'"?'.'>'."\n"; 
 		//else
 		//	$GLOBALS['post'] = $GLOBALS['wp_query']->next_post(); // Use this rather than the_post() that way we do not add additional queries to the database
 
+		// ITEM DATA + LINK
 		$EpisodeData = $preloadedEpisodeData[get_the_ID()]
 			?? powerpress_get_feed_episode_data(get_the_ID(), powerpress_get_enclosure_data(get_the_ID()));
+		$itemLink = powerpress_get_item_link($EpisodeData, apply_filters('the_permalink_rss', get_permalink()));
 ?>
 	<item>
 		<title><?php the_title_rss(); ?></title>
-		<link><?php the_permalink_rss(); ?></link>
+		<link><?php echo ent2ncr(esc_url($itemLink)); ?></link>
 		<pubDate><?php echo mysql2date('D, d M Y H:i:s +0000', get_post_time('Y-m-d H:i:s', true), false); ?></pubDate>
 		<guid isPermaLink="false"><?php the_guid(); ?></guid>
 <?php

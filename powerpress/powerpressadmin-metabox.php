@@ -149,10 +149,10 @@ function episode_box_top($EnclosureURL, $FeedSlug, $ExtraData, $GeneralSettings,
             </div>
             <input type="hidden" id="powerpress_program_keyword_<?php echo $FeedSlug; ?>"
                 name="Powerpress[<?php echo $FeedSlug; ?>][program_keyword]"
-                value="<?php echo !empty($ExtraData['program_keyword']) ? $ExtraData['program_keyword'] : ''; ?>" />
+                value="<?php echo esc_attr(!empty($ExtraData['program_keyword']) ? $ExtraData['program_keyword'] : ''); ?>" />
             <input type="hidden" id="powerpress_ep_id_<?php echo $FeedSlug; ?>"
                 name="Powerpress[<?php echo $FeedSlug; ?>][podcast_id]"
-                value="<?php echo !empty($ExtraData['podcast_id']) ? $ExtraData['podcast_id'] : ''; ?>" />
+                value="<?php echo esc_attr(!empty($ExtraData['podcast_id']) ? $ExtraData['podcast_id'] : ''); ?>" />
 
         </div>
         <div id="media-file-details-<?php echo $FeedSlug; ?>" style="<?php echo $style3; ?>">
@@ -1563,6 +1563,7 @@ function notes_tab($FeedSlug, $object, $GeneralSettings, $ExtraData)
             // }
 
             $advanced_tab_tags = [
+                'episode_link',
                 'location',
                 'copyright',
                 'credit',

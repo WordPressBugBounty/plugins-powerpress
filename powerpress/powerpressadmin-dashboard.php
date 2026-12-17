@@ -60,22 +60,60 @@ function powerpress_get_news($feed_url, $limit=10)
 }
 
 	
-function powerpress_dashboard_head()
-{
-	powerpress_enqueue_assets([
-		// styles
+/** podcast insider box assets */
+function powerpress_dashboard_news_assets(): void {
+	$assets = [
 		'powerpress-variables' => ['path' => 'css/variables'],
 		'powerpress-admin-css' => ['path' => 'css/admin'],
+		'powerpress-news-widget' => ['path' => 'css/components/news-widget'],
+		'powerpress-player' => [
+			'type' => 'script',
+			'path' => 'player.min',
+			'no_suffix' => true,
+			'footer' => false,
+		],
+	];
+
+	powerpress_enqueue_assets($assets);
+}
+
+/** statistics box assets */
+function powerpress_dashboard_stats_assets(): void {
+	$assets = [
 		'powerpress-program-card-css' => ['path' => 'css/components/program-card'],
 		'powerpress-stats-widget' => ['path' => 'css/components/stats-widget'],
-		'powerpress-news-widget' => ['path' => 'css/components/news-widget'],
 		'powerpress-bootstrap-grid' => ['path' => 'css/bootstrap-grid'],
+		'chartjs' => [
+			'type' => 'script',
+			'path' => '3rdparty/chart.min',
+			'no_suffix' => true,
+			'footer' => false,
+		],
+		'powerpress-program-card' => [
+			'type' => 'script',
+			'path' => 'js/program-card',
+			'deps' => ['chartjs'],
+			'module' => true,
+		],
+	];
 
-		// scripts (player.min.js and chart.min.js always have .min in filename)
-		'powerpress-player' => ['type' => 'script', 'path' => 'player.min', 'no_suffix' => true, 'footer' => false],
-		'chartjs' => ['type' => 'script', 'path' => '3rdparty/chart.min', 'no_suffix' => true, 'footer' => false],
-		'powerpress-program-card' => ['type' => 'script', 'path' => 'js/program-card', 'deps' => ['chartjs'], 'module' => true],
-	]);
+	powerpress_enqueue_assets($assets);
+}
+
+/** dashboard stats box gate */
+function powerpress_dashboard_stats_allowed(): bool {
+	// 1. BLUBRRY OAUTH LOGIN
+	if (empty(get_option('powerpress_creds'))) return false;
+
+	// 2. SITE STATS SETTING
+	$general = get_option('powerpress_general');
+	if (!empty($general['disable_dashboard_stats'])) return false;
+
+	// 3. SETTINGS PAGE ACCESS + ROLE MANAGEMENT
+	if (!current_user_can(POWERPRESS_CAPABILITY_MANAGE_OPTIONS)) return false;
+	if (!current_user_can(POWERPRESS_CAPABILITY_EDIT_PAGES)) return false;
+
+	return empty($general['use_caps']) || current_user_can('view_podcast_stats');
 }
 
 /**
@@ -111,34 +149,23 @@ function powerpress_dashboard_setup()
 	if( !empty($_GET['powerpressdash']) && $_GET['powerpressdash'] == 1 )
 		return;
 	
-	$Settings = get_option('powerpress_general');
-	$StatsDashboard = true;
-	$NewsDashboard = true;
-	
-	if( !empty($Settings['disable_dashboard_stats']) )
-		$StatsDashboard = false; // Lets not do anything to the dashboard for PowerPress Statistics
-	
-	if( !empty($Settings['disable_dashboard_news']) )
-		$NewsDashboard = false; // Lets not do anything to the dashboard for PowerPress News
-		
-	if( !empty($Settings['use_caps']) && !current_user_can('view_podcast_stats') )
-		$StatsDashboard = false;
-	
 	$user = wp_get_current_user();
 	
 	if( !empty($_GET['powerpressdash']) && $_GET['powerpressdash'] == 2 ) {
 		return;
 	}
 	
-	//if( $NewsDashboard )
 	wp_add_dashboard_widget( 'powerpress_dashboard_news', __( 'Podcast Insider by Blubrry', 'powerpress'), 'powerpress_dashboard_news_content' );
+	add_action('admin_enqueue_scripts', 'powerpress_dashboard_news_assets');
 	
 	if( !empty($_GET['powerpressdash']) && $_GET['powerpressdash'] == 3 ) {
 		return;
 	}
 	
-	if( $StatsDashboard )
-		wp_add_dashboard_widget( 'powerpress_dashboard_stats', __( 'Blubrry Podcast Statistics', 'powerpress'), 'powerpress_dashboard_stats_content' );
+	if (powerpress_dashboard_stats_allowed()) {
+		wp_add_dashboard_widget('powerpress_dashboard_stats', __('Blubrry Podcast Statistics', 'powerpress'), 'powerpress_dashboard_stats_content');
+		add_action('admin_enqueue_scripts', 'powerpress_dashboard_stats_assets');
+	}
 
 	if( !empty($_GET['powerpressdash']) && $_GET['powerpressdash'] == 4 ) {
 		return;
@@ -253,5 +280,4 @@ function powerpressadmin_add_dashboard_widgets( $check_user_id = false)
 	}
 }
 	 
-add_action('admin_head-index.php', 'powerpress_dashboard_head');
 add_action('wp_dashboard_setup', 'powerpress_dashboard_setup');

@@ -1496,14 +1496,6 @@ function powerpress_admin_init()
 					
 					$_GET['action'] = 'powerpress-podpress-epiosdes';
 				}; break;
-				case 'powerpress-importmt': {
-					check_admin_referer('powerpress-import-mt');
-					
-					require_once( POWERPRESS_ABSPATH . '/powerpressadmin-mt.php');
-					powerpressadmin_mt_do_import();
-					
-					$_GET['action'] = 'powerpress-mt-epiosdes';
-				}; break;
 				case 'deletepodpressdata': {
 					check_admin_referer('powerpress-delete-podpress-data');
 					
@@ -2500,7 +2492,7 @@ function powerpress_edit_post($post_ID, $post)
 
 				// UNUSABLE URL ERROR
 				if ($MediaURL === '' && $main_reason !== '' && $main_reason !== 'empty') {
-					$shown = esc_html(substr($main_url['input'], 0, 80));
+					$shown = esc_html(mb_substr($main_url['input'], 0, 80));
 					powerpress_page_message_add_error(sprintf(__('Error: "%s" is not a web address (http or https).', 'powerpress'), $shown));
 					continue;
 				}
@@ -2660,7 +2652,7 @@ function powerpress_edit_post($post_ID, $post)
                         // ERROR ON EMPTY RESULT W/ REASON
                         if ($MediaURL === '') {
                             if ($url_reason !== '' && $url_reason !== 'empty') {
-                                $shown = esc_html(substr($alt['input'], 0, 80));
+                                $shown = esc_html(mb_substr($alt['input'], 0, 80));
                                 $message = sprintf(
                                     __('Alternate Enclosure Error: "%s" is not a web address (http or https).', 'powerpress'),
                                     $shown
@@ -2758,7 +2750,7 @@ function powerpress_edit_post($post_ID, $post)
 
 											// ERROR ON EMPTY RESULT W/ REASON
 											if ($cleanUri === '' && $uri_reason !== '' && $uri_reason !== 'empty') {
-												$shown = esc_html(substr($alt['input'], 0, 80));
+												$shown = esc_html(mb_substr($alt['input'], 0, 80));
 												$message = sprintf(__('Alternate Enclosure Error: "%s" is not a web address (http or https).', 'powerpress'), $shown);
 												powerpress_page_message_add_error($message);
 											}
@@ -2862,10 +2854,14 @@ function powerpress_edit_post($post_ID, $post)
                     }
 
                     if ($split_total > 100)
-                        powerpress_page_message_add_error(__('Regular recipient splits exceed 100%. Please adjust split percentages.', 'powerpress'));
+                        powerpress_page_message_add_error(
+                            __('Regular recipient splits exceed 100%. Please adjust split percentages.', 'powerpress')
+                        );
 
                     if ($fee_split_total > 100)
-                        powerpress_page_message_add_error(__('Fee recipient splits exceed 100%. Please adjust fee percentages.', 'powerpress'));
+                        powerpress_page_message_add_error(
+                            __('Fee recipient splits exceed 100%. Please adjust fee percentages.', 'powerpress')
+                        );
 
                     $ToSerialize['value_recipients'] = $valid_recipients;
                 }
@@ -3101,6 +3097,52 @@ function powerpress_edit_post($post_ID, $post)
 
 				if( isset($Powerpress['episode_title']) && is_string($Powerpress['episode_title']) && trim($Powerpress['episode_title']) != '' ) 
 					$ToSerialize['episode_title'] = stripslashes($Powerpress['episode_title']);
+
+				// EPISODE LINK OVERRIDE
+				$episode_link_raw = $Powerpress['episode_link'] ?? '';
+				$episode_link = '';
+				$episode_link_reason = 'nontext';
+				if (is_string($episode_link_raw)) {
+					$episode_link = powerpress_normalize_url(stripslashes($episode_link_raw), $episode_link_reason);
+				}
+
+				// NORMALIZED LINK SAVED OR REJECTED
+				if ($episode_link !== '') {
+					$ToSerialize['episode_link'] = $episode_link;
+				} else if ($episode_link_reason !== 'empty') {
+					// PRIOR LINK KEPT
+					$prior_enclosure = powerpress_get_enclosure_data($post_ID, $feed_slug, false, false);
+					$prior_link = (is_array($prior_enclosure) && !empty($prior_enclosure['episode_link']))
+						? $prior_enclosure['episode_link']
+						: '';
+					if ($prior_link !== '') {
+						$ToSerialize['episode_link'] = $prior_link;
+					}
+
+					// ERROR MESSAGE BY REASON
+					$typed = is_string($episode_link_raw) ? trim(stripslashes($episode_link_raw)) : '';
+					$shown = esc_html(mb_substr($typed, 0, 80));
+					if ($episode_link_reason === 'length') {
+						$error = __('Episode Link Error: the link is too long.', 'powerpress');
+					} else if ($episode_link_reason === 'chars') {
+						$error = __('Episode Link Error: remove spaces, quotes or angle brackets from the link.', 'powerpress');
+					} else if ($episode_link_reason === 'nontext') {
+						$error = __('Episode Link Error: the submitted value was not valid.', 'powerpress');
+					} else {
+						$error = sprintf(__('Episode Link Error: "%s" is not a web address (http or https).', 'powerpress'), $shown);
+					}
+
+					// FEED + KEPT-LINK NOTES
+					$feed_note = sprintf(__('Feed: %s.', 'powerpress'), esc_html($feed_slug));
+					$error .= " {$feed_note}";
+					if ($prior_link !== '') {
+						$kept_note = __('The previous link was kept.', 'powerpress');
+						$error .= " {$kept_note}";
+					}
+
+					powerpress_page_message_add_error($error);
+				}
+
 				if( isset($Powerpress['episode_no']) && trim($Powerpress['episode_no']) != '' ) {
 				    if (intval($Powerpress['episode_no']) < 0) {
                         $Powerpress['episode_no'] = -1 * intval($Powerpress['episode_no']);
@@ -3188,7 +3230,9 @@ function powerpress_edit_post($post_ID, $post)
                     $ToSerialize['pci_transcript'] = 1;
                     if (isset($Powerpress['pci_transcript_url']) && trim($Powerpress['pci_transcript_url']) != '') {
                         if (strpos($Powerpress['pci_transcript_url'], 'http') !== 0) {
-                            powerpress_page_message_add_error(__('Transcript Error: Transcript should be a link, starting with http.', 'powerpress'));
+                            powerpress_page_message_add_error(
+                                __('Transcript Error: Transcript should be a link, starting with http.', 'powerpress')
+                            );
                         } else {
                             $ToSerialize['pci_transcript_url'] = str_replace(array('<', '>', '"', '\''), array('', '', '', ''), stripslashes($Powerpress['pci_transcript_url']));
                         }
@@ -5020,8 +5064,9 @@ function powerpress_admin_page_header($page=false, $nonce_field = 'powerpress-ed
 function powerpress_admin_page_footer($SaveButton=true, $form=true)
 {
 	if( $SaveButton ) { ?>
+<div id="powerpress_support_footer">
 <h2 style="margin-bottom: 0;"><b><?php echo __('Looking for Support?','powerpress'); ?></b></h2>
-<p class="submit" style="margin-top: 0; margin-left: 2em;">
+<p class="submit" style="margin-top: 0;">
     <a title="<?php echo esc_attr(__('Blubrry Services Info', 'powerpress')); ?>"
        href="https://blubrry.com/services/podcast-hosting/"
        target="_blank"><?php echo __('Learn more about Blubrry Support Options', 'powerpress'); ?></a>
@@ -5029,6 +5074,7 @@ function powerpress_admin_page_footer($SaveButton=true, $form=true)
 <p class="submit">
 <strong><i><?php echo powerpress_review_message(); ?></i></strong>
 </p>
+</div>
 <?php } ?>
 <p style="font-size: 85%; text-align: center; padding-bottom: 35px; width: 100%;">
 	<a href="https://blubrry.com/services/powerpress-plugin/" title="Blubrry PowerPress" target="_blank"><?php echo __('Blubrry PowerPress', 'powerpress'); ?></a> <?php echo POWERPRESS_VERSION; ?> &#8212;
@@ -5312,12 +5358,6 @@ function powerpress_admin_page_tools()
 			powerpress_admin_page_header('powerpress/powerpressadmin_tools.php', 'powerpress-import-podpress');
 			require_once( POWERPRESS_ABSPATH .'/powerpressadmin-podpress.php');
 			powerpress_admin_podpress();
-			powerpress_admin_page_footer(false);
-		}; break;
-		case 'powerpress-mt-epiosdes': {
-			powerpress_admin_page_header('powerpress/powerpressadmin_tools.php', 'powerpress-import-mt');
-			require_once( POWERPRESS_ABSPATH .'/powerpressadmin-mt.php');
-			powerpress_admin_mt();
 			powerpress_admin_page_footer(false);
 		}; break;
 		case 'powerpress-ping-sites': {

@@ -184,273 +184,193 @@ function powerpress_admin_editfeed($type='', $type_value = '', $feed_slug = fals
             'path' => 'js/post',
             'module' => true,
         ],
+        'powerpress-settings-tabs' => [
+            'type' => 'script',
+            'path' => 'js/settings-tabs',
+        ],
     ]);
-	
+
 ?>
     <div id="powerpress_settings_page" class="powerpress_tabbed_content">
-        <div class="pp-tab">
-            <button id="welcome-tab" class="tablinks active" onclick="powerpress_openTab(event, 'settings-welcome')"><?php echo htmlspecialchars(__('Welcome', 'powerpress')); ?></button>
-            <!-- #tab1 deprecated. was episodes tab -->
-            <button id="feeds-tab" class="tablinks" onclick="powerpress_openTab(event, 'settings-feeds')"><?php echo htmlspecialchars(__('Feeds', 'powerpress')); ?></button>
-            <?php if( in_array($FeedAttribs['type'], array('category', 'ttid', 'post_type', 'channel') ) ) { ?>
-            <button id="website-tab" class="tablinks" onclick="powerpress_openTab(event, 'settings-website')"><?php echo htmlspecialchars(__('Website', 'powerpress')); ?></button>
-            <?php } ?>
-            <button id="destinations-tab" class="tablinks" onclick="powerpress_openTab(event, 'settings-destinations')"><?php echo htmlspecialchars(__('Destinations', 'powerpress')); ?></button>
-            <!-- <button class="tablinks" onclick="openTab(event, 'settings-analytics')"><?php echo htmlspecialchars(__('Analytics', 'powerpress')); ?></button> -->
-            <button id="other-tab" class="tablinks" onclick="powerpress_openTab(event, 'settings-other')"><?php echo htmlspecialchars(__('Other', 'powerpress')); ?></button>
-            <button id="make-money-tab" class="tablinks" onclick="powerpress_openTab(event, 'settings-make-money')"><?php echo htmlspecialchars(__('Make Money', 'powerpress')); ?></button>
-            <button id="live-item-tab" class="tablinks" onclick="powerpress_openTab(event, 'settings-live-item')"><?php echo htmlspecialchars(__('Live Item', 'powerpress')); ?></button>
-            <button id="experimental-tab" class="tablinks" onclick="powerpress_openTab(event, 'settings-experimental')"><?php echo htmlspecialchars(__('Experimental', 'powerpress')); ?></button>
-        </div>
+    <?php
+        // 1. WEBSITE TAB + LATER TAB SETTINGS
+        require_once(dirname(__FILE__) . '/views/settings_tab_appearance.php');
+        $WebsiteGeneral = powerpress_default_settings($General, 'appearance');
+        $website_defaults = [
+            'player_function' => 1,
+            'player_aggressive' => 0,
+            'new_window_width' => '',
+            'new_window_height' => '',
+            'player_width' => '',
+            'player_height' => '',
+            'player_width_audio' => '',
+            'disable_appearance' => false,
+            'subscribe_links' => true,
+            'subscribe_label' => '',
+        ];
+        foreach ($website_defaults as $key => $value) {
+            if (!isset($WebsiteGeneral[$key])) $WebsiteGeneral[$key] = $value;
+        }
 
-        <div id="settings-welcome" class="pp-tabcontent active">
-            <div class="pp-sidenav-toggle-container">
-                <div id="welcome-toggle-sidenav" class="toggle-sidenav" title="Blubrry Services" onclick="powerpress_displaySideNav(this);">&lt;</div>
-                <div class="pp-sidenav">
-                    <?php
-                    powerpressadmin_edit_blubrry_services($General);
+        // 2. TABS
+        $icons = powerpress_get_root_url() . 'images/settings_nav_icons/';
+        $tabs = [
+            [
+                'id' => 'welcome',
+                'label' => __('Welcome', 'powerpress'),
+                'pane' => true,
+                'content' => function () use ($General, $FeedSettings, $NewPostQueryString) {
+                    powerpressadmin_welcome($General, $FeedSettings, $NewPostQueryString);
+                },
+            ],
+            [
+                'id' => 'feeds',
+                'label' => __('Feeds', 'powerpress'),
+                'title' => __('More Feed Settings and Blubrry Services', 'powerpress'),
+                'sub_nav' => function () use ($icons) {
                     ?>
-                    <div class="pp-sidenav-extra"><a href="https://www.blubrry.com/support/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('POWERPRESS DOCUMENTATION', 'powerpress')); ?></a></div>
-                    <div class="pp-sidenav-extra"><a href="https://www.blubrry.com/podcast-insider/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('PODCAST INSIDER BLOG', 'powerpress')); ?></a></div>
-                    <div class="pp-sidenav-extra"><a href="https://blubrry.com/manual/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('PODCAST MANUAL', 'powerpress')); ?></a></div>
-                    <div class="pp-sidenav-extra"><a href="https://blubrry.com/services/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('BLUBRRY RESOURCES', 'powerpress')); ?></a></div>
-                    <div class="pp-sidenav-extra"><a href="https://blubrry.com/support/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('BLUBRRY SUPPORT', 'powerpress')); ?></a></div>
-                    <div class="pp-sidenav-extra"><a href="https://wordpress.org/support/plugin/powerpress/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('BLUBRRY POWERPRESS FORUM', 'powerpress')); ?></a></div>
-                </div>
-            </div>
-            <button style="display: none;" id="welcome-default-open" class="pp-sidenav-tablinks active" onclick="sideNav(event, 'welcome-all')"><img class="pp-nav-icon" style="width: 22px;" alt="" src="<?php echo powerpress_get_root_url(); ?>images/settings_nav_icons/rss-symbol.svg"><?php echo htmlspecialchars(__('Hidden button', 'powerpress')); ?></button>
-            <div id="welcome-all" class="pp-sidenav-tab active">
-                <?php powerpressadmin_welcome($General, $FeedSettings, $NewPostQueryString); ?>
-            </div>
-        </div>
-
-        <div id="settings-feeds" class="pp-tabcontent has-sidenav">
-            <div class="pp-sidenav-toggle-container">
-                <div id="feeds-toggle-sidenav" class="toggle-sidenav" title="More Feed Settings and Blubrry Services" onclick="powerpress_displaySideNav(this);">&lt;</div>
-                <div class="pp-sidenav">
-                    <div class="pp-sidenav-extra"><p class="pp-sidenav-extra-text"><b><?php echo htmlspecialchars(__('FEED SETTINGS', 'powerpress')); ?></b></p></div>
-                    <button id="feeds-default-open" class="pp-sidenav-tablinks active" id="feeds-settings-tab" onclick="sideNav(event, 'feeds-settings')"><img class="pp-nav-icon" alt="" src="<?php echo powerpress_get_root_url(); ?>images/settings_nav_icons/option_bar_settings_gray.svg"><?php echo htmlspecialchars(__('Feed Settings', 'powerpress')); ?></button>
-                    <button class="pp-sidenav-tablinks" id="feeds-artwork-tab" onclick="sideNav(event, 'feeds-artwork')"><img class="pp-nav-icon" alt="" src="<?php echo powerpress_get_root_url(); ?>images/settings_nav_icons/camera_gray.svg"><?php echo htmlspecialchars(__('Podcast Artwork', 'powerpress')); ?></button>
-                    <button class="pp-sidenav-tablinks" id="feeds-basic-tab" onclick="sideNav(event, 'feeds-basic')"><img class="pp-nav-icon" alt="" src="<?php echo powerpress_get_root_url(); ?>images/settings_nav_icons/edit_gray.svg"><?php echo htmlspecialchars(__('Basic Show Information', 'powerpress')); ?></button>
-                    <button class="pp-sidenav-tablinks" id="feeds-rating-tab" onclick="sideNav(event, 'feeds-rating')"><img class="pp-nav-icon" alt="" src="<?php echo powerpress_get_root_url(); ?>images/settings_nav_icons/star_favorite_gray.svg"><?php echo htmlspecialchars(__('Rating Settings', 'powerpress')); ?></button>
-                    <button class="pp-sidenav-tablinks" id="feeds-apple-tab" onclick="sideNav(event, 'feeds-apple')"><span id="apple-icon-feed" class="destinations-side-icon" style="margin-left: 2px;"></span><span class="destination-side-text" style="margin-left: 6px;"><?php echo htmlspecialchars(__('Apple Settings', 'powerpress')); ?></span></button>
+                    <div class="pp-sidenav-extra"><p class="pp-sidenav-extra-text"><b><?php esc_html_e('FEED SETTINGS', 'powerpress'); ?></b></p></div>
+                    <button type="button" id="feeds-default-open" class="pp-sidenav-tablinks active" onclick="sideNav(event, 'feeds-settings')"><img class="pp-nav-icon" alt="" src="<?php echo esc_url($icons . 'option_bar_settings_gray.svg'); ?>"><?php esc_html_e('Feed Settings', 'powerpress'); ?></button>
+                    <button type="button" class="pp-sidenav-tablinks" id="feeds-artwork-tab" onclick="sideNav(event, 'feeds-artwork')"><img class="pp-nav-icon" alt="" src="<?php echo esc_url($icons . 'camera_gray.svg'); ?>"><?php esc_html_e('Podcast Artwork', 'powerpress'); ?></button>
+                    <button type="button" class="pp-sidenav-tablinks" id="feeds-basic-tab" onclick="sideNav(event, 'feeds-basic')"><img class="pp-nav-icon" alt="" src="<?php echo esc_url($icons . 'edit_gray.svg'); ?>"><?php esc_html_e('Basic Show Information', 'powerpress'); ?></button>
+                    <button type="button" class="pp-sidenav-tablinks" id="feeds-rating-tab" onclick="sideNav(event, 'feeds-rating')"><img class="pp-nav-icon" alt="" src="<?php echo esc_url($icons . 'star_favorite_gray.svg'); ?>"><?php esc_html_e('Rating Settings', 'powerpress'); ?></button>
+                    <button type="button" class="pp-sidenav-tablinks" id="feeds-apple-tab" onclick="sideNav(event, 'feeds-apple')"><span id="apple-icon-feed" class="destinations-side-icon" style="margin-left: 2px;"></span><span class="destination-side-text" style="margin-left: 6px;"><?php esc_html_e('Apple Settings', 'powerpress'); ?></span></button>
                     <?php
-                    powerpressadmin_edit_blubrry_services($General);
+                },
+                'content' => function () use ($FeedSettings, $General, $FeedAttribs, $feed_slug) {
                     ?>
-                    <div class="pp-sidenav-extra"><a href="https://www.blubrry.com/support/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('POWERPRESS DOCUMENTATION', 'powerpress')); ?></a></div>
-                    <div class="pp-sidenav-extra"><a href="https://www.blubrry.com/podcast-insider/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('PODCAST INSIDER BLOG', 'powerpress')); ?></a></div>
-                    <div class="pp-sidenav-extra"><a href="https://blubrry.com/manual/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('PODCAST MANUAL', 'powerpress')); ?></a></div>
-                    <div class="pp-sidenav-extra"><a href="https://blubrry.com/services/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('BLUBRRY RESOURCES', 'powerpress')); ?></a></div>
-                    <div class="pp-sidenav-extra"><a href="https://blubrry.com/support/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('BLUBRRY SUPPORT', 'powerpress')); ?></a></div>
-                    <div class="pp-sidenav-extra"><a href="https://wordpress.org/support/plugin/powerpress/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('BLUBRRY POWERPRESS FORUM', 'powerpress')); ?></a></div>
-                </div>
-            </div>
-            <div id="feeds-settings" class="pp-sidenav-tab active">
-                <?php powerpressadmin_edit_feed_settings($FeedSettings, $General, $FeedAttribs);
-                powerpress_settings_tab_footer(); ?>
-            </div>
-            <div id="feeds-artwork" class="pp-sidenav-tab">
-                <?php powerpressadmin_edit_artwork($FeedSettings, $General);
-                powerpress_settings_tab_footer();  ?>
-            </div>
-            <div id="feeds-basic" class="pp-sidenav-tab">
-                <?php powerpressadmin_edit_funding($FeedSettings, $feed_slug);
-                powerpress_settings_tab_footer();  ?>
-            </div>
-            <div id="feeds-rating" class="pp-sidenav-tab">
-                <?php powerpressadmin_edit_tv($FeedSettings, $feed_slug);
-                powerpress_settings_tab_footer();  ?>
-            </div>
-            <div id="feeds-apple" class="pp-sidenav-tab">
-                <?php powerpressadmin_edit_itunes_feed($FeedSettings, $General, $FeedAttribs);
-                powerpress_settings_tab_footer();  ?>
-            </div>
-        </div>
-
-        <div id="settings-website" class="pp-tabcontent">
-            <div class="pp-sidenav-toggle-container">
-                <div id="website-toggle-sidenav" class="toggle-sidenav" title="More Website Settings and Blubrry Services" onclick="powerpress_displaySideNav(this);">&lt;</div>
-                <div class="pp-sidenav">
-                    <div class="pp-sidenav-extra"><p class="pp-sidenav-extra-text"><b><?php echo htmlspecialchars(__('WEBSITE SETTINGS', 'powerpress')); ?></b></p></div>
-                    <button id="website-default-open" class="pp-sidenav-tablinks active" onclick="sideNav(event, 'website-settings')"><img class="pp-nav-icon" alt="" src="<?php echo powerpress_get_root_url(); ?>images/settings_nav_icons/desktop_gray.svg"><?php echo htmlspecialchars(__('Website Settings', 'powerpress')); ?></button>
-                    <button class="pp-sidenav-tablinks" id="website-shortcodes-tab" onclick="sideNav(event, 'website-shortcodes')"><img class="pp-nav-icon" alt="" src="<?php echo powerpress_get_root_url(); ?>images/settings_nav_icons/connection_pattern_gray.svg"><?php echo htmlspecialchars(__('PowerPress Shortcodes', 'powerpress')); ?></button>
-                    <?php
-                    powerpressadmin_edit_blubrry_services($General);
-                    ?>
-                    <div class="pp-sidenav-extra" style="margin-top: 10%;"><a href="https://www.blubrry.com/support/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('POWERPRESS DOCUMENTATION', 'powerpress')); ?></a></div>
-                    <div class="pp-sidenav-extra"><a href="https://www.blubrry.com/podcast-insider/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('PODCAST INSIDER BLOG', 'powerpress')); ?></a></div>
-                    <div class="pp-sidenav-extra"><a href="https://blubrry.com/manual/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('PODCAST MANUAL', 'powerpress')); ?></a></div>
-                    <div class="pp-sidenav-extra"><a href="https://blubrry.com/services/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('BLUBRRY RESOURCES', 'powerpress')); ?></a></div>
-                    <div class="pp-sidenav-extra"><a href="https://blubrry.com/support/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('BLUBRRY SUPPORT', 'powerpress')); ?></a></div>
-                    <div class="pp-sidenav-extra"><a href="https://wordpress.org/support/plugin/powerpress/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('BLUBRRY POWERPRESS FORUM', 'powerpress')); ?></a></div>
-                </div>
-            </div>
-
-            <?php
-            if( $General === false )
-                $General = powerpress_get_settings('powerpress_general');
-            $General = powerpress_default_settings($General, 'appearance');
-            if( !isset($General['player_function']) )
-                $General['player_function'] = 1;
-            if( !isset($General['player_aggressive']) )
-                $General['player_aggressive'] = 0;
-            if( !isset($General['new_window_width']) )
-                $General['new_window_width'] = '';
-            if( !isset($General['new_window_height']) )
-                $General['new_window_height'] = '';
-            if( !isset($General['player_width']) )
-                $General['player_width'] = '';
-            if( !isset($General['player_height']) )
-                $General['player_height'] = '';
-            if( !isset($General['player_width_audio']) )
-                $General['player_width_audio'] = '';
-            if( !isset($General['disable_appearance']) )
-                $General['disable_appearance'] = false;
-            if( !isset($General['subscribe_links']) )
-                $General['subscribe_links'] = true;
-            if( !isset($General['subscribe_label']) )
-                $General['subscribe_label'] = '';
-            require_once( dirname(__FILE__).'/views/settings_tab_appearance.php' );
-
-            ?>
-
-
-            <div id="website-settings" class="pp-sidenav-tab active">
-                <?php powerpressadmin_website_settings_custom_feed($General, $FeedSettings, $FeedAttribs);
-                powerpress_settings_tab_footer();  ?>
-            </div>
-            <div id="website-shortcodes" class="pp-sidenav-tab">
-                <?php powerpress_shortcode_settings($General, $FeedAttribs);
-                powerpress_settings_tab_footer();  ?>
-            </div>
-        </div>
-
-        <div id="settings-destinations" class="pp-tabcontent">
-            <?php
-            powerpressadmin_edit_destinations($FeedSettings, $General, $FeedAttribs);
-            ?>
-        </div>
-
-        <div id="settings-analytics" class="pp-tabcontent">
-            <div class="pp-sidenav">
-                <?php
-                powerpressadmin_edit_blubrry_services($General);
-                ?>
-            </div>
-            <?php
-            if( $MultiSiteServiceSettings && defined('POWERPRESS_MULTISITE_VERSION') )
-            {
-                PowerPressMultiSitePlugin::edit_blubrry_services($General);
-            }
-            else
-            {
-                powerpressadmin_edit_media_statistics($General);
-            }
-            ?>
-        </div>
-
-        <div id="settings-other" class="pp-tabcontent">
-            <div class="pp-sidenav-toggle-container">
-                <div id="other-toggle-sidenav" class="toggle-sidenav" title="Blubrry Services" onclick="powerpress_displaySideNav(this);">&lt;</div>
-                <div class="pp-sidenav">
-                    <?php
-                    powerpressadmin_edit_blubrry_services($General);
-                    ?>
-                    <div class="pp-sidenav-extra" style="margin-top: 10%;"><a href="https://www.blubrry.com/support/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('POWERPRESS DOCUMENTATION', 'powerpress')); ?></a></div>
-                    <div class="pp-sidenav-extra"><a href="https://www.blubrry.com/podcast-insider/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('PODCAST INSIDER BLOG', 'powerpress')); ?></a></div>
-                    <div class="pp-sidenav-extra"><a href="https://blubrry.com/manual/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('PODCAST MANUAL', 'powerpress')); ?></a></div>
-                    <div class="pp-sidenav-extra"><a href="https://blubrry.com/services/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('BLUBRRY RESOURCES', 'powerpress')); ?></a></div>
-                    <div class="pp-sidenav-extra"><a href="https://blubrry.com/support/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('BLUBRRY SUPPORT', 'powerpress')); ?></a></div>
-                    <div class="pp-sidenav-extra"><a href="https://wordpress.org/support/plugin/powerpress/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('BLUBRRY POWERPRESS FORUM', 'powerpress')); ?></a></div>
-                </div>
-            </div>
-            <button style="display: none;" id="other-default-open" class="pp-sidenav-tablinks active" onclick="sideNav(event, 'other-all')"><img class="pp-nav-icon" style="width: 22px;" alt="" src="<?php echo powerpress_get_root_url(); ?>images/settings_nav_icons/rss-symbol.svg"><?php echo htmlspecialchars(__('Hidden button', 'powerpress')); ?></button>
-            <div id="other-all" class="pp-sidenav-tab active">
-                <?php
-                powerpressadmin_settings_tab_other($General, $FeedSettings, $feed_slug, $cat_ID, $FeedAttribs);
-                powerpress_settings_tab_footer();
-                ?>
-            </div>
-        </div>
-        <div id="settings-make-money" class="pp-tabcontent">
-            <div class="pp-sidenav-toggle-container">
-                <div id="advanced-toggle-sidenav" class="toggle-sidenav" title="Blubrry Services" onclick="powerpress_displaySideNav(this);">&lt;</div>
-                <div class="pp-sidenav">
-                    <?php
-                    powerpressadmin_edit_blubrry_services($General);
-                    ?>
-                    <div class="pp-sidenav-extra" style="margin-top: 10%;"><a href="https://www.blubrry.com/support/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('POWERPRESS DOCUMENTATION', 'powerpress')); ?></a></div>
-                    <div class="pp-sidenav-extra"><a href="https://www.blubrry.com/podcast-insider/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('PODCAST INSIDER BLOG', 'powerpress')); ?></a></div>
-                    <div class="pp-sidenav-extra"><a href="https://blubrry.com/manual/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('PODCAST MANUAL', 'powerpress')); ?></a></div>
-                    <div class="pp-sidenav-extra"><a href="https://blubrry.com/services/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('BLUBRRY RESOURCES', 'powerpress')); ?></a></div>
-                    <div class="pp-sidenav-extra"><a href="https://blubrry.com/support/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('BLUBRRY SUPPORT', 'powerpress')); ?></a></div>
-                    <div class="pp-sidenav-extra"><a href="https://wordpress.org/support/plugin/powerpress/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('BLUBRRY POWERPRESS FORUM', 'powerpress')); ?></a></div>
-                </div>
-            </div>
-            <?php
-            $publisher_origin = rtrim(powerpress_get_publish_url(), '/'); ?>
-            <button style="display: none;" id="make-money-default-open" class="pp-sidenav-tablinks active" onclick="sideNav(event, 'make-money-all')"><img class="pp-nav-icon" style="width: 22px;" alt="" src="<?php echo powerpress_get_root_url(); ?>images/settings_nav_icons/rss-symbol.svg"><?php echo htmlspecialchars(__('Hidden button', 'powerpress')); ?></button>
-
-            <div id="make-money-all" class="pp-sidenav-tab active">
-                <div class="pp_container">
-                    <h1 class="pp-heading"><?php echo __('Programmatic Advertising', 'powerpress'); ?></h1>
-                    <br />
-                    <p class="pp-sub"><!-- TODO: Update copy? --><?php echo __('As a Blubrry hosting customer, you have access to our Programmatic Advertising service, which automatically puts ads into your show and pays YOU out directly from Blubrry! Simply configure your shows in the Blubrry Publisher then use the link there to sync you WordPress site.', 'powerpress'); ?></p>
-                    <br />
-                    <p class="pp-main"><a class="pp-main"
-                                          href="<?php echo $publisher_origin; ?>/partners/programmatic-advertising-management/"
-                                          class="pp_align-center"><?php echo __('Configure Shows for Programmatic Ads', 'powerpress'); ?></a></p>
-
-                </div>
-            </div>
-        </div>
-
-        <div id="settings-live-item" class="pp-tabcontent">
-            <div class="pp-sidenav-toggle-container">
-                    <div id="advanced-toggle-sidenav" class="toggle-sidenav" title="Blubrry Services" onclick="powerpress_displaySideNav(this);">&lt;</div>
-                    <div class="pp-sidenav">
+                    <div id="feeds-settings" class="pp-sidenav-tab active">
                         <?php
-                        powerpressadmin_edit_blubrry_services($General);
+                        powerpressadmin_edit_feed_settings($FeedSettings, $General, $FeedAttribs);
+                        powerpress_settings_tab_footer();
                         ?>
-                        <div class="pp-sidenav-extra" style="margin-top: 10%;"><a href="https://www.blubrry.com/support/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('POWERPRESS DOCUMENTATION', 'powerpress')); ?></a></div>
-                        <div class="pp-sidenav-extra"><a href="https://www.blubrry.com/podcast-insider/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('PODCAST INSIDER BLOG', 'powerpress')); ?></a></div>
-                        <div class="pp-sidenav-extra"><a href="https://blubrry.com/manual/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('PODCAST MANUAL', 'powerpress')); ?></a></div>
-                        <div class="pp-sidenav-extra"><a href="https://blubrry.com/services/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('BLUBRRY RESOURCES', 'powerpress')); ?></a></div>
-                        <div class="pp-sidenav-extra"><a href="https://blubrry.com/support/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('BLUBRRY SUPPORT', 'powerpress')); ?></a></div>
-                        <div class="pp-sidenav-extra"><a href="https://wordpress.org/support/plugin/powerpress/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('BLUBRRY POWERPRESS FORUM', 'powerpress')); ?></a></div>
                     </div>
-                </div>
-                <?php
-                powerpressadmin_live_item_options($FeedSettings);
-                ?>
-        </div>
-
-        <div id="settings-experimental" class="pp-tabcontent">
-            <div class="pp-sidenav-toggle-container">
-                <div id="advanced-toggle-sidenav" class="toggle-sidenav" title="Blubrry Services" onclick="powerpress_displaySideNav(this);">&lt;</div>
-                <div class="pp-sidenav">
+                    <div id="feeds-artwork" class="pp-sidenav-tab">
+                        <?php
+                        powerpressadmin_edit_artwork($FeedSettings, $General);
+                        powerpress_settings_tab_footer();
+                        ?>
+                    </div>
+                    <div id="feeds-basic" class="pp-sidenav-tab">
+                        <?php
+                        powerpressadmin_edit_funding($FeedSettings, $feed_slug);
+                        powerpress_settings_tab_footer();
+                        ?>
+                    </div>
+                    <div id="feeds-rating" class="pp-sidenav-tab">
+                        <?php
+                        powerpressadmin_edit_tv($FeedSettings, $feed_slug);
+                        powerpress_settings_tab_footer();
+                        ?>
+                    </div>
+                    <div id="feeds-apple" class="pp-sidenav-tab">
+                        <?php
+                        powerpressadmin_edit_itunes_feed($FeedSettings, $General, $FeedAttribs);
+                        powerpress_settings_tab_footer();
+                        ?>
+                    </div>
                     <?php
-                    powerpressadmin_edit_blubrry_services($General);
+                },
+            ],
+            [
+                'id' => 'website',
+                'label' => __('Website', 'powerpress'),
+                'title' => __('More Website Settings and Blubrry Services', 'powerpress'),
+                'in_tab_bar' => in_array($FeedAttribs['type'], ['category', 'ttid', 'post_type', 'channel'], true),
+                'sub_nav' => function () use ($icons) {
                     ?>
-                    <div class="pp-sidenav-extra" style="margin-top: 10%;"><a href="https://www.blubrry.com/support/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('POWERPRESS DOCUMENTATION', 'powerpress')); ?></a></div>
-                    <div class="pp-sidenav-extra"><a href="https://www.blubrry.com/podcast-insider/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('PODCAST INSIDER BLOG', 'powerpress')); ?></a></div>
-                    <div class="pp-sidenav-extra"><a href="https://blubrry.com/manual/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('PODCAST MANUAL', 'powerpress')); ?></a></div>
-                    <div class="pp-sidenav-extra"><a href="https://blubrry.com/services/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('BLUBRRY RESOURCES', 'powerpress')); ?></a></div>
-                    <div class="pp-sidenav-extra"><a href="https://blubrry.com/support/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('BLUBRRY SUPPORT', 'powerpress')); ?></a></div>
-                    <div class="pp-sidenav-extra"><a href="https://wordpress.org/support/plugin/powerpress/" class="pp-sidenav-extra-text"><?php echo htmlspecialchars(__('BLUBRRY POWERPRESS FORUM', 'powerpress')); ?></a></div>
-                </div>
-            </div>
-            <?php
-            powerpressadmin_experimental_options($FeedSettings);
-            ?>
-        </div>
+                    <div class="pp-sidenav-extra"><p class="pp-sidenav-extra-text"><b><?php esc_html_e('WEBSITE SETTINGS', 'powerpress'); ?></b></p></div>
+                    <button type="button" id="website-default-open" class="pp-sidenav-tablinks active" onclick="sideNav(event, 'website-settings')"><img class="pp-nav-icon" alt="" src="<?php echo esc_url($icons . 'desktop_gray.svg'); ?>"><?php esc_html_e('Website Settings', 'powerpress'); ?></button>
+                    <button type="button" class="pp-sidenav-tablinks" id="website-shortcodes-tab" onclick="sideNav(event, 'website-shortcodes')"><img class="pp-nav-icon" alt="" src="<?php echo esc_url($icons . 'connection_pattern_gray.svg'); ?>"><?php esc_html_e('PowerPress Shortcodes', 'powerpress'); ?></button>
+                    <?php
+                },
+                'content' => function () use ($WebsiteGeneral, $FeedSettings, $FeedAttribs) {
+                    ?>
+                    <div id="website-settings" class="pp-sidenav-tab active">
+                        <?php
+                        powerpressadmin_website_settings_custom_feed($WebsiteGeneral, $FeedSettings, $FeedAttribs);
+                        powerpress_settings_tab_footer();
+                        ?>
+                    </div>
+                    <div id="website-shortcodes" class="pp-sidenav-tab">
+                        <?php
+                        powerpress_shortcode_settings($WebsiteGeneral, $FeedAttribs);
+                        powerpress_settings_tab_footer();
+                        ?>
+                    </div>
+                    <?php
+                },
+            ],
+            [
+                'id' => 'destinations',
+                'label' => __('Destinations', 'powerpress'),
+                'title' => __('Destinations Settings and Blubrry Services', 'powerpress'),
+                'content' => function () use ($FeedSettings, $WebsiteGeneral, $FeedAttribs) {
+                    powerpressadmin_edit_destinations($FeedSettings, $WebsiteGeneral, $FeedAttribs);
+                },
+            ],
+            [
+                'id' => 'analytics',
+                'label' => __('Analytics', 'powerpress'),
+                'in_tab_bar' => false,
+                'content' => function () use ($WebsiteGeneral, $MultiSiteServiceSettings) {
+                    if ($MultiSiteServiceSettings && defined('POWERPRESS_MULTISITE_VERSION')) {
+                        PowerPressMultiSitePlugin::edit_blubrry_services($WebsiteGeneral);
+                    } else {
+                        powerpressadmin_edit_media_statistics($WebsiteGeneral);
+                    }
+                },
+            ],
+            [
+                'id' => 'other',
+                'label' => __('Other', 'powerpress'),
+                'pane' => true,
+                'content' => function () use ($WebsiteGeneral, $FeedSettings, $feed_slug, $cat_ID, $FeedAttribs) {
+                    powerpressadmin_settings_tab_other($WebsiteGeneral, $FeedSettings, $feed_slug, $cat_ID, $FeedAttribs);
+                    powerpress_settings_tab_footer();
+                },
+            ],
+            [
+                'id' => 'make-money',
+                'label' => __('Make Money', 'powerpress'),
+                'pane' => true,
+                'content' => function () {
+                    $configure_url = rtrim(powerpress_get_publish_url(), '/') . '/partners/programmatic-advertising-management/';
+                    ?>
+                    <div class="pp_container">
+                        <h1 class="pp-heading"><?php esc_html_e('Programmatic Advertising', 'powerpress'); ?></h1>
+                        <br />
+                        <p class="pp-sub"><?php esc_html_e('As a Blubrry hosting customer, you have access to our Programmatic Advertising service, which automatically puts ads into your show and pays YOU out directly from Blubrry! Simply configure your shows in the Blubrry Publisher then use the link there to sync you WordPress site.', 'powerpress'); ?></p>
+                        <br />
+                        <p class="pp-main"><a class="pp-main" href="<?php echo esc_url($configure_url); ?>"><?php esc_html_e('Configure Shows for Programmatic Ads', 'powerpress'); ?></a></p>
+                    </div>
+                    <?php
+                },
+            ],
+            [
+                'id' => 'live-item',
+                'label' => __('Live Item', 'powerpress'),
+                'content' => function () use ($FeedSettings) {
+                    powerpressadmin_live_item_options($FeedSettings);
+                },
+            ],
+            [
+                'id' => 'experimental',
+                'label' => __('Experimental', 'powerpress'),
+                'content' => function () use ($FeedSettings) {
+                    powerpressadmin_experimental_options($FeedSettings);
+                },
+            ],
+        ];
+
+        $feed_url = powerpressadmin_feed_link($FeedAttribs, $General);
+        powerpress_render_tabbed_settings_page($tabs, $General, $feed_url);
+    ?>
     </div>
     <div class="clear"></div>
-
-<div class="clear"></div>
 <?php
 
-		
+
 }
 
 function powerpressadmin_edit_podcast_channel($FeedSettings, $General)
@@ -474,6 +394,29 @@ function powerpressadmin_edit_category_feed($FeedSettings, $General)
 <?php
 }
 
+/** url of the feed a settings page edits */
+function powerpressadmin_feed_link(array $FeedAttribs, $General): string {
+    switch ($FeedAttribs['type']) {
+        case 'category':
+            if (!empty($General['cat_casting_podcast_feeds'])) {
+                return (string) get_category_feed_link($FeedAttribs['category_id'], 'podcast');
+            }
+
+            return (string) get_category_feed_link($FeedAttribs['category_id']);
+
+        case 'ttid':
+            return (string) get_term_feed_link($FeedAttribs['term_taxonomy_id'], $FeedAttribs['taxonomy_type'], 'rss2');
+
+        case 'post_type':
+            return (string) get_post_type_archive_feed_link($FeedAttribs['post_type'], $FeedAttribs['feed_slug']);
+
+        case 'channel':
+            return get_feed_link($FeedAttribs['feed_slug']);
+    }
+
+    return get_feed_link('podcast');
+}
+
 function powerpressadmin_edit_feed_general($FeedSettings, $General, $FeedAttribs)
 {
     require_once('powerpressadmin-tags.php');
@@ -484,29 +427,8 @@ function powerpressadmin_edit_feed_general($FeedSettings, $General, $FeedAttribs
 		$warning = __('WARNING: You must create at least one podcast episode for your podcast feed to be valid.', 'powerpress');
 	}
 
-    $feed_link = '';
-    switch( $FeedAttribs['type'])
-    {
-        case 'category': {
-            if( !empty($General['cat_casting_podcast_feeds']) )
-                $feed_link = get_category_feed_link($FeedAttribs['category_id'], 'podcast');
-            else // Use the old link
-                $feed_link = get_category_feed_link($FeedAttribs['category_id']);
-        }; break;
-        case 'ttid': {
-            $feed_link = get_term_feed_link($FeedAttribs['term_taxonomy_id'], $FeedAttribs['taxonomy_type'], 'rss2');
-        }; break;
-        case 'post_type': {
-            $feed_link = get_post_type_archive_feed_link($FeedAttribs['post_type'], $FeedAttribs['feed_slug']);
-        }; break;
-        case 'channel': {
-            $feed_link = get_feed_link($FeedAttribs['feed_slug']);
-        }; break;
-        default: {
-            $feed_link = get_feed_link('podcast');
-        }; break;
-    }
-	
+    $feed_link = powerpressadmin_feed_link($FeedAttribs, $General);
+
 	if( !isset($FeedSettings['apply_to']) )
 		$FeedSettings['apply_to'] = 1;
 ?>
@@ -648,29 +570,8 @@ function powerpressadmin_edit_feed_settings($FeedSettings, $General, $FeedAttrib
 	if( !isset($FeedSettings['rss_language']) )
 		$FeedSettings['rss_language'] = '';
 		
-	$feed_link = '';
-	switch( $FeedAttribs['type'])
-	{
-		case 'category': {
-			if( !empty($General['cat_casting_podcast_feeds']) )
-				$feed_link = get_category_feed_link($FeedAttribs['category_id'], 'podcast');
-			else // Use the old link
-				$feed_link = get_category_feed_link($FeedAttribs['category_id']);
-		}; break;
-		case 'ttid': {
-			$feed_link = get_term_feed_link($FeedAttribs['term_taxonomy_id'], $FeedAttribs['taxonomy_type'], 'rss2');
-		}; break;
-		case 'post_type': {
-			$feed_link = get_post_type_archive_feed_link($FeedAttribs['post_type'], $FeedAttribs['feed_slug']);
-		}; break;
-		case 'channel': {
-			$feed_link = get_feed_link($FeedAttribs['feed_slug']);
-		}; break;
-		default: {
-			$feed_link = get_feed_link('podcast');
-		}; break;
-	}
-	
+	$feed_link = powerpressadmin_feed_link($FeedAttribs, $General);
+
 	$cat_ID = $FeedAttribs['category_id'];
 
 ?>

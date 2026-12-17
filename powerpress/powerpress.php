@@ -3,11 +3,12 @@
 Plugin Name: Blubrry PowerPress
 Plugin URI: https://blubrry.com/services/powerpress-plugin/
 Description: <a href="https://blubrry.com/services/powerpress-plugin/" target="_blank">Blubrry PowerPress</a> is the No. 1 Podcasting plugin for WordPress. Developed by podcasters for podcasters; features include Simple and Advanced modes, multiple audio/video player options, subscribe to podcast tools, podcast SEO features, and more! Fully supports Apple Podcasts (previously iTunes), Google Podcasts, Spotify, and Blubrry Podcasting directories, as well as all podcast applications and clients.
-Version: 11.18.8
+Version: 11.19.0
 Author: Blubrry
 Author URI: https://blubrry.com/
-Requires at least: 3.6
-Tested up to: 7.1
+Requires at least: 6.7
+Requires PHP: 7.2
+Tested up to: 7.2
 Text Domain: powerpress
 Change Log:
 	Please see readme.txt for detailed change log.
@@ -134,7 +135,7 @@ function PowerPress_PRT_incidence_response() {
 add_action('init', 'PowerPress_PRT_incidence_response');
 
 // WP_PLUGIN_DIR (REMEMBER TO USE THIS DEFINE IF NEEDED)
-define('POWERPRESS_VERSION', '11.18.8' );
+define('POWERPRESS_VERSION', '11.19.0' );
 
 // Translation support:
 if ( !defined('POWERPRESS_ABSPATH') )
@@ -5905,6 +5906,34 @@ function powerpress_get_enclosure_data($post_id, $feed_slug = 'podcast', $raw_da
     return apply_filters('powerpress_get_enclosure_data', $Data);
 }
 
+/** item link for the podcast feed, episode_link override or the permalink */
+function powerpress_get_item_link($EpisodeData, $permalink): string {
+    $permalink = is_string($permalink) ? $permalink : '';
+
+    // NO ARRAY OR NO OVERRIDE
+    if (!is_array($EpisodeData) || empty($EpisodeData['episode_link'])) {
+        return $permalink;
+    }
+
+    // NON-STRING OVERRIDE REJECTED
+    if (!is_string($EpisodeData['episode_link'])) {
+        return $permalink;
+    }
+
+    // TRIM + HTTP(S) GATE
+    $link = trim($EpisodeData['episode_link']);
+    $link_parts = wp_parse_url($link);
+    if (
+        !is_array($link_parts)
+        || !in_array(strtolower($link_parts['scheme'] ?? ''), ['http', 'https'], true)
+        || empty($link_parts['host'])
+    ) {
+        return $permalink;
+    }
+
+    return esc_url_raw($link);
+}
+
 /** user-entered url as an http(s) link, empty string when unusable, $reason gets the failure code */
 function powerpress_normalize_url($url, &$reason = null): string {
     // TRIM + EMPTY CHECK
@@ -6300,7 +6329,7 @@ function powerpress_premium_content_message($post_id, $feed_slug, $EpisodeData =
     $extension = 'unknown';
     $parts = pathinfo($EpisodeData['url']);
     if( $parts && isset($parts['extension']) )
-        $extension  = strtolower($parts['extension']);
+        $extension  = sanitize_html_class(strtolower($parts['extension']));
 
     if( isset($FeedSettings['premium_label']) && $FeedSettings['premium_label'] != '' ) // User has a custom label
         return '<p class="powerpress_links powerpress_links_'. $extension .'">'. $FeedSettings['premium_label'] . '</p>'.PHP_EOL_WEB;
@@ -6725,24 +6754,25 @@ function powerpress_render_template($config) {
     $section_data = [];
     
     $templates = [
-        'location'           => 'location.php',
-        'copyright'          => 'copyright.php',
-        'credit'             => 'credit.php',
-        'v4v'                => 'v4v.php',
-        'soundbites'         => 'soundbite.php',
-        'social_interact'    => 'social-interact.php',
-        'donate'             => 'donate.php',
-        'txt_tag'            => 'txt-tag.php',
-        'alternate_enclosure'=> 'alt-enclosure.php',
-        'content_link'       => 'content-link.php',
-        'update_frequency'   => 'update-frequency.php',
+        'episode_link'       => 'episode-link.php',
+        'location'           => 'pci/location.php',
+        'copyright'          => 'pci/copyright.php',
+        'credit'             => 'pci/credit.php',
+        'v4v'                => 'pci/v4v.php',
+        'soundbites'         => 'pci/soundbite.php',
+        'social_interact'    => 'pci/social-interact.php',
+        'donate'             => 'pci/donate.php',
+        'txt_tag'            => 'pci/txt-tag.php',
+        'alternate_enclosure'=> 'pci/alt-enclosure.php',
+        'content_link'       => 'pci/content-link.php',
+        'update_frequency'   => 'pci/update-frequency.php',
     ];
 
     if (!isset($templates[$type])) {
         throw new InvalidArgumentException("Unknown section type: {$type}");
     }
 
-    include(POWERPRESS_ABSPATH . "/views/pci/{$templates[$type]}");
+    include(POWERPRESS_ABSPATH . "/views/{$templates[$type]}");
 }
 
 // =====================================

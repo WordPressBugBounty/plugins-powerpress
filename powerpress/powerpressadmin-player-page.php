@@ -1339,6 +1339,7 @@ function powerpress_admin_players($type = 'audio'){
         <?php
         if($General['player'] != 'blubrrymodern' || $type == 'video'){
             powerpress_settings_save_button(true);
+            echo '<div class="clear"></div>';
         }
 	}
 }

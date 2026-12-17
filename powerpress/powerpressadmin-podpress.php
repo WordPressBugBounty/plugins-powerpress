@@ -123,6 +123,11 @@ if( !function_exists('add_action') )
 					$clean_data = array();
 					foreach( $podpress_data as $episode_index => $episode_data )
 					{
+						// TEXT KEYS SKIPPED
+						if (!is_int($episode_index)) {
+							continue;
+						}
+
 						if( trim($episode_data['URI']) != '' )
 						{
 							$MediaURL = $episode_data['URI'];

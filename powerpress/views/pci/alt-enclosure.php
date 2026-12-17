@@ -511,7 +511,7 @@ $program_keyword = $DataSource['program_keyword'] ?? $GeneralSettings['blubrry_p
                                     <!-- Hidden inputs for form data -->
                                     <td data-field="save-data" style="display: none;">
                                         <input type="hidden" name="<?php echo $namePrefix; ?>[alternate_enclosure][<?php echo $id; ?>][hosting]" value="<?php echo !empty($data['hosting']) ? esc_attr($data['hosting']) : ''; ?>" id="powerpress_hosting_<?php echo $FeedSlug; ?>_alternate_<?php echo $id; ?>">
-                                        <input type="hidden" name="<?php echo $namePrefix; ?>[alternate_enclosure][<?php echo $id; ?>][program_keyword]" value="<?php echo (!empty($program_keyword) ? $program_keyword: '') ?>" id="powerpress_program_keyword_<?php echo $FeedSlug; ?>_alternate_<?php echo $id; ?>" />
+                                        <input type="hidden" name="<?php echo esc_attr($namePrefix); ?>[alternate_enclosure][<?php echo esc_attr($id); ?>][program_keyword]" value="<?php echo esc_attr(!empty($program_keyword) ? $program_keyword : ''); ?>" />
                                         <input type="hidden" name="<?php echo $namePrefix; ?>[alternate_enclosure][<?php echo $id; ?>][url]" value="<?php echo esc_attr($data['url'] ?? ''); ?>">
                                         <input type="hidden" name="<?php echo $namePrefix; ?>[alternate_enclosure][<?php echo $id; ?>][title]" value="<?php echo esc_attr($data['title'] ?? ''); ?>">
                                         <input type="hidden" name="<?php echo $namePrefix; ?>[alternate_enclosure][<?php echo $id; ?>][bitrate]" value="<?php echo esc_attr($data['bitrate'] ?? ''); ?>">
@@ -656,7 +656,7 @@ $program_keyword = $DataSource['program_keyword'] ?? $GeneralSettings['blubrry_p
             <!-- Hidden inputs -->
             <td data-field="save-data" style="display: none;">
                 <input type="hidden" name="<?php echo $namePrefix; ?>[alternate_enclosure][__ID__][hosting]" value="" id="powerpress_hosting_<?php echo $FeedSlug; ?>_alternate___ID__" />
-                <input type="hidden" name="<?php echo $namePrefix; ?>[alternate_enclosure][__ID__][program_keyword]" value="<?php echo !empty($program_keyword) ? $program_keyword : ''; ?> id="powerpress_program_keyword_<?php echo $FeedSlug; ?>_alternate___ID__" />
+                <input type="hidden" name="<?php echo esc_attr($namePrefix); ?>[alternate_enclosure][__ID__][program_keyword]" value="<?php echo esc_attr(!empty($program_keyword) ? $program_keyword : ''); ?>" />
                 <input type="hidden" name="<?php echo $namePrefix; ?>[alternate_enclosure][__ID__][url]" value="">
                 <input type="hidden" name="<?php echo $namePrefix; ?>[alternate_enclosure][__ID__][title]" value="">
                 <input type="hidden" name="<?php echo $namePrefix; ?>[alternate_enclosure][__ID__][bitrate]" value="">

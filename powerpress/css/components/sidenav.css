@@ -15,41 +15,48 @@
 
 
 /* ==================
-    1. DESKTOP BASE
+    1. PANEL LAYOUT
    ================== */
 
-/* toggle hidden on desktop */
+#powerpress_settings_page .pp-tabcontent.active {
+    display: flex;
+    align-items: stretch;
+}
+
+.pp-sidenav-toggle-container {
+    flex: 0 0 17rem;
+    min-width: 0;
+    border-right: 1px solid var(--pp-color-gray-300);
+}
+
+.pp-tab-main {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 72rem;
+    padding: var(--pp-spacing-xl) var(--pp-spacing-2xl);
+}
+
+#powerpress_settings_page .pp-sidenav-tab {
+    display: none;
+    width: auto;
+    min-height: 0;
+    padding: 0;
+    border-left: none;
+}
+
+#powerpress_settings_page .pp-sidenav-tab.active {
+    display: block;
+}
+
+/* TOGGLE */
 .pp-sidenav__toggle {
     display: none;
 }
 
-.pp-sidenav-toggle-container {
-    width: 23%;
-    flex-shrink: 0;
-}
-
+/* SIDEBAR */
 .pp-sidenav {
-    display: block;
-    overflow: hidden;
-    background-color: white;
-    float: left;
-    min-height: 70vh;
-    height: 100%;
-}
-
-.pp-sidenav-tab {
-    display: none;
-    flex: 1;
+    padding: var(--pp-spacing-md);
     background-color: var(--pp-color-white);
-    border-top: none;
-    padding: 16px 24px;
-    width: 75%;
-    border-left: 1px solid var(--pp-color-gray-300);
-    min-height: 70vh;
-}
-
-.pp-sidenav-tab.active {
-    display: inline-block;
 }
 
 
@@ -57,55 +64,119 @@
     2. SIDENAV BUTTONS
    ================== */
 
-.pp-sidenav button {
+.pp-sidenav .pp-sidenav-tablinks {
     display: flex;
     align-items: center;
-    font-family: inherit;
-    font-size: 14px;
-    font-weight: 600;
-    background-color: inherit;
-    border: none;
-    outline: none;
-    cursor: pointer;
-    padding: 1vh 2vw 1vh 1vw;
-    transition: 0.3s;
     width: 100%;
-    text-align: left;
+    padding: var(--pp-spacing-sm) var(--pp-spacing-lg);
+    font-family: inherit;
+    font-size: var(--pp-font-size-base);
+    font-weight: 600;
     line-height: 25px;
+    text-align: left;
+    background-color: transparent;
+    border: none;
+    border-left: 2px solid transparent;
+    cursor: pointer;
+    transition: background-color 0.2s;
 }
 
-.pp-sidenav button img {
-    height: 25px;
+.pp-sidenav .pp-sidenav-tablinks img {
     width: 25px;
+    height: 25px;
     flex-shrink: 0;
 }
 
-.pp-sidenav button:hover {
-    background-color: var(--pp-color-gray-300);
+.pp-sidenav .pp-sidenav-tablinks:hover {
+    background-color: var(--pp-color-gray-100);
     text-decoration: underline;
 }
 
-.pp-sidenav button.active {
-    border-left: 2px solid var(--pp-color-accent);
+.pp-sidenav .pp-sidenav-tablinks.active {
     color: var(--pp-color-accent);
     background-color: var(--pp-color-blue-100);
+    border-left-color: var(--pp-color-accent);
+}
+
+/* SECTION LABELS + LINKS */
+.pp-sidenav-extra {
+    margin: var(--pp-spacing-md) var(--pp-spacing-lg);
+}
+
+.pp-sidenav-links {
+    margin-top: var(--pp-spacing-xl);
 }
 
 
 /* ==================
-    3. MOBILE (768px)
+    3. SERVICES CARD
+   ================== */
+
+.pp-connection-card {
+    margin: var(--pp-spacing-lg) var(--pp-spacing-md);
+    text-align: center;
+    background-color: var(--pp-color-white);
+    border: 1px solid #D0D3DB;
+    border-radius: var(--pp-border-radius);
+}
+
+.pp-connection-card__section {
+    padding: var(--pp-spacing-lg);
+}
+
+.pp-connection-card__divider {
+    border-top: 1px solid #D0D3DB;
+}
+
+.pp-connection-card__title {
+    margin: var(--pp-spacing-sm) 0;
+    font-size: var(--pp-font-size-base);
+}
+
+.pp-connection-card__text {
+    margin: 0 0 var(--pp-spacing-md);
+}
+
+.pp-connection-card__status {
+    margin: var(--pp-spacing-sm) 0 0;
+}
+
+.pp-connection-card__note {
+    margin: var(--pp-spacing-md) 0 0;
+    font-size: var(--pp-font-size-sm);
+    color: var(--pp-color-gray-600);
+}
+
+.pp-connection-card .pp-connection-card__button {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    text-align: center;
+}
+
+
+/* ==================
+    4. MOBILE (768px)
    ================== */
 
 @media (max-width: 768px) {
 
-    /* container resets for all settings pages */
-    .pp-sidenav-toggle-container {
-        width: 100%;
+    /* PANEL LAYOUT */
+    #powerpress_settings_page .pp-tabcontent.active {
         display: block;
-        float: none;
     }
 
-    /* toggle row */
+    .pp-sidenav-toggle-container {
+        width: 100%;
+        border-right: none;
+    }
+
+    .pp-tab-main {
+        max-width: none;
+        padding: 0 var(--pp-spacing-lg) var(--pp-spacing-lg);
+    }
+
+    /* TOGGLE ROW */
     .pp-sidenav__toggle {
         display: flex;
         align-items: center;
@@ -136,7 +207,7 @@
         background: var(--pp-color-gray-50);
     }
 
-    /* hamburger icon */
+    /* HAMBURGER ICON */
     .pp-sidenav__toggle-icon {
         display: inline-block;
         font-size: 24px;
@@ -145,7 +216,7 @@
         line-height: 24px;
     }
 
-    /* action links (rss + hosting) */
+    /* RSS + HOSTING LINKS */
     .pp-sidenav__toggle-actions {
         display: flex;
         align-items: center;
@@ -181,13 +252,13 @@
         height: 20px;
     }
 
-    /* hide text label and chevron on mobile */
+    /* TOGGLE TEXT + CHEVRON HIDDEN */
     .pp-sidenav__toggle-text,
     .pp-sidenav__toggle .dashicons-arrow-down-alt2 {
         display: none;
     }
 
-    /* clickable menu area */
+    /* MENU AREA */
     .pp-sidenav__toggle-menu {
         display: flex;
         align-items: center;
@@ -195,7 +266,7 @@
         cursor: pointer;
     }
 
-    /* collapsible panel */
+    /* COLLAPSIBLE SIDEBAR */
     .pp-sidenav {
         display: block;
         width: 100%;
@@ -218,45 +289,32 @@
         opacity: 0;
     }
 
-    .pp-sidenav button {
-        width: 100%;
+    .pp-sidenav .pp-sidenav-tablinks {
+        justify-content: center;
         text-align: center;
         padding: var(--pp-spacing-md) var(--pp-spacing-lg);
-        float: none;
     }
 
     .pp-sidenav a:hover {
         text-decoration: underline;
     }
 
-    /* content tab area */
-    .pp-sidenav-tab {
-        display: none;
-        border-left: none;
-        width: 100%;
-        padding: 0 16px;
-    }
-
-    .pp-sidenav-tab.active,
-    .pp-sidenav-tab.to-be-active {
+    /* PANES */
+    #powerpress_settings_page .pp-sidenav-tab.to-be-active {
         display: block;
     }
 
-    /* extras centered */
+    /* CENTERED EXTRAS */
     .pp-sidenav-extra {
         text-align: center;
         margin: var(--pp-spacing-lg) var(--pp-spacing-sm);
     }
 
     .pp-sidebar-notification,
-    #connect-blubrry-services {
+    .pp-connection-card {
         margin: var(--pp-spacing-lg) auto;
         max-width: 100%;
         display: block;
         text-align: center;
-    }
-
-    #connect-blubrry-services a {
-        display: inline-block;
     }
 }
